@@ -1,0 +1,57 @@
+# argus: on-demand LLM security audits for Pangolin + TrueNAS via Open WebUI.
+# One image, two services, both reachable only from the Open WebUI network.
+
+name: argus
+
+services:
+  # First-party MCP tool server (Streamable HTTP) with central secret redaction.
+  pangolin-audit:
+    image: ghcr.io/vhschlenker/argus:latest
+    build: ./
+    restart: unless-stopped
+    command: ["node", "dist/index.js"]
+    environment:
+      PANGOLIN_API_URL: ${PANGOLIN_API_URL:-https://api.example.com}
+      # Organization API key, read-only operations only (Pangolin dashboard).
+      PANGOLIN_API_KEY: ${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}
+      # Bearer token Open WebUI must present. Server refuses to start without it.
+      AUDIT_TOKEN: ${AUDIT_TOKEN:?set AUDIT_TOKEN in .env}
+    networks: [openwebui]
+
+  # Official TrueNAS MCP (pinned) behind supergateway, stdio -> Streamable HTTP.
+  # No first-party code; read-only is enforced by the audit-ro user's
+  # READONLY_ADMIN role on the TrueNAS side.
+  truenas-mcp:
+    image: ghcr.io/vhschlenker/argus:latest
+    build: ./
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - npx -y supergateway
+        --stdio "npx -y @truenas/mcp"
+        --outputTransport streamableHttp
+        --streamableHttpPath /mcp
+        --port 8000
+        --healthEndpoint /healthz
+        --apiKey "$$TRUENAS_AUDIT_TOKEN"
+        --logFormat json
+    environment:
+      # TrueNAS host, e.g. https://truenas.example.com (API keys are revoked
+      # if ever sent over plain HTTP, so use https).
+      TRUENAS_URL: ${TRUENAS_URL:?set TRUENAS_URL in .env}
+      # API key of the dedicated audit-ro user (READONLY_ADMIN), user-linked.
+      TRUENAS_API_KEY: ${TRUENAS_API_KEY:?set TRUENAS_API_KEY in .env}
+      # Bearer token Open WebUI must present to this gateway.
+      TRUENAS_AUDIT_TOKEN: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
+      # For extra @truenas/mcp options (e.g. TLS fingerprint pinning, check
+      # `npx -y @truenas/mcp --help`), add the environment variables it
+      # expects directly below this line.
+    networks: [openwebui]
+
+networks:
+  openwebui:
+    external: true
+    # Docker network your Open WebUI container is attached to.
+    # Find it with: docker inspect <openwebui-container> -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'
+    # TrueNAS apps typically use ix-<app>_default.
+    name: ${OPENWEBUI_NETWORK:-ix-openwebui_default}

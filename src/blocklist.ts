@@ -1,0 +1,43 @@
+/**
+ * GET endpoints of the Pangolin Integration API that are known or strongly
+ * suspected to return secret material (e.g. /org/{orgId}/pick-site-defaults
+ * returns newtSecret and publicKey). They are blocked before any request is
+ * made, regardless of what a caller asks for.
+ *
+ * Patterns are matched against the normalized path (query string and
+ * trailing slash stripped). Extra patterns can be added at runtime via the
+ * PANGOLIN_BLOCKLIST_EXTRA environment variable (comma-separated regexes).
+ */
+const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
+  /\/pick-site-defaults\/?$/,
+  /\/pick-client-defaults\/?$/,
+  /\/site-provisioning-keys(\/|$)/,
+  /\/api-keys(\/|$)/,
+  /\/access-tokens(\/|$)/,
+  /virtual-api-keys(\/|$)/,
+];
+
+function loadExtraPatterns(): RegExp[] {
+  const raw = process.env.PANGOLIN_BLOCKLIST_EXTRA ?? "";
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .map((s) => new RegExp(s));
+}
+
+export function blockedPatterns(): RegExp[] {
+  return [...DEFAULT_BLOCKED_PATTERNS, ...loadExtraPatterns()];
+}
+
+export function normalizePath(path: string): string {
+  const withoutQuery = path.split("?", 1)[0] ?? path;
+  return withoutQuery.length > 1 && withoutQuery.endsWith("/")
+    ? withoutQuery.slice(0, -1)
+    : withoutQuery;
+}
+
+export function isBlockedPath(path: string): boolean {
+  const normalized = normalizePath(path);
+  return blockedPatterns().some((re) => re.test(normalized));
+}
