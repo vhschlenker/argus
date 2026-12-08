@@ -158,7 +158,7 @@ export function registerTools(
           "Absolute API path from the Pangolin Integration API, e.g. /org/{orgId}/clients",
         ),
       query: z
-        .record(z.string())
+        .record(z.string(), z.string())
         .optional()
         .describe("Optional query parameters as a JSON object of strings"),
     },
