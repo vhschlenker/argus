@@ -25,7 +25,7 @@ Open WebUI (Docker on TrueNAS)
 | Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
 | Audit trail | All calls are logged as JSON lines (pangolin-audit: request log; truenas-mcp: supergateway `--logFormat json`) via `docker logs`. |
-| Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. |
+| Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. On the TrueNAS side, supergateway's `--tools` flag can expose only a subset of the official MCP's tools (the rest are refused client-side); RBAC remains the real enforcement. |
 
 ## Tools (pangolin-audit)
 
@@ -154,7 +154,7 @@ npm run build
 
 - `specs/pangolin-openapi.json` is the vendored Pangolin Integration API spec (fetched from `/v1/openapi.json`); regenerate when Pangolin changes.
 - `@truenas/mcp` is pinned at `0.1.8` (0.x alpha): upgrade deliberately, review its changelog first.
-- The redaction layer is heuristic (key-name regex + entropy value check). Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts`.
+- The redaction layer is heuristic (key-name regex + entropy value check). Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts`. Some secret-adjacent endpoints are intentionally not blocked and rely on key-name redaction: `/org/{orgId}/idp` (clientSecret), `/org/{orgId}/invitations`, `/org/{orgId}/access-tokens` — check these first.
 
 ## Caveats
 

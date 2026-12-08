@@ -26,9 +26,11 @@ Working notes for coding agents on this repository. Read before changing anythin
 
 ## Verification status
 
-Verified in a previous session: unit tests, typecheck, build, live MCP handshake (401 unauth, initialize, tools/list, blocklist refusal via tools/call), compose + deploy YAML syntax, verify-env script behavior.
+Verified in a previous session: unit tests, typecheck, build, live MCP handshake (401 unauth, initialize, tools/list, blocklist refusal via tools/call) — re-verified after the zod 4 upgrade, compose + deploy YAML syntax, verify-env script behavior, `npm audit` clean (zod 4.6.7, vitest 5, cross-spawn 7.1.2 via npm overrides — supergateway's transitive cross-spawn had Windows-only command-injection advisories; keep the override).
 
 NOT verified anywhere yet: the Docker image build (no Docker on the dev machine; first CI run proves it), `@truenas/mcp` runtime behavior incl. its TLS options, supergateway's `--apiKey` flag live, TrueNAS Custom App UI honoring `external: true` networks. The README's post-deploy checklist covers the on-box steps.
+
+Dev machine has no `gh` CLI and no Docker: repo creation on GitHub is manual (user), image builds happen only in CI.
 
 ## Pending steps
 
@@ -43,3 +45,6 @@ NOT verified anywhere yet: the Docker image build (no Docker on the dev machine;
 - The TrueNAS Custom App YAML editor does not interpolate `${VAR}` — that is what `deploy/truenas-custom-app.yml.example` (inline placeholders) is for.
 - `@truenas/mcp` docs block automated fetching; its configuration is env-var based (`TRUENAS_URL`, `TRUENAS_API_KEY`); unknown whether it supports TLS fingerprint pinning — check `npx -y @truenas/mcp --help` on the box.
 - Redaction is heuristic by design (key-name regex + entropy check). Over-redacting is acceptable, under-redacting is not. Extend `src/redaction.ts` / `src/blocklist.ts` with test cases when gaps are found.
+- Secret-adjacent GETs intentionally NOT blocklisted (covered only by key-name redaction): `/org/{orgId}/idp` (IdP configs can carry clientSecret), `/org/{orgId}/invitations`, `/org/{orgId}/access-tokens`. Include them in the first redaction spot-check.
+- Supergateway supports `--tools name1 --tools name2` to expose only a subset of the TrueNAS MCP's tools (it refuses the rest with `-32602 Unknown tool`). Optional client-side hardening if the official MCP's tool list is too broad; RBAC stays the real enforcement.
+- Future tool candidates from the vendored spec: `/org/{orgId}/logs/action`, `/org/{orgId}/logs/ssh`, `/org/{orgId}/clients`, `/org/{orgId}/user-devices`, `/org/{orgId}/resource-policies`, `/resource/{resourceId}/whitelist`.
