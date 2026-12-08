@@ -71,16 +71,49 @@ Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pi
 
 ## Deploy
 
+Two supported paths on TrueNAS 25.10 (both end up with the same containers on the Open WebUI network):
+
+**Path 1 — SSH + `.env` (recommended: secrets stay in a file)**
+
 ```sh
-cp .env.example .env       # fill in keys and tokens
-docker compose up -d --build   # or: pull ghcr.io/vhschlenker/argus:latest (built by CI)
+ssh admin@<truenas>
+git clone https://github.com/vhschlenker/argus.git && cd argus   # or rsync the folder from your workstation
+cp .env.example .env && vi .env        # fill in keys, tokens, network name
+docker run --rm -v "$PWD":/check -w /check node:22-slim node scripts/verify-env.mjs   # TrueNAS has no host Node
+docker network ls | grep openwebui     # confirm OPENWEBUI_NETWORK (see note below)
+docker compose up -d --build           # or pull ghcr.io/vhschlenker/argus once CI has built it
 ```
 
-The compose file expects the image on GHCR; `build: ./` is kept as a local fallback. Find the Open WebUI network name and set `OPENWEBUI_NETWORK`:
+**Path 2 — Apps UI → Discover → Custom App → Install via YAML**
+
+Use `deploy/truenas-custom-app.yml.example`: replace every `__PLACEHOLDER__`, paste it into the YAML editor, install. Caveats of the UI path (verified against TrueNAS docs and community threads):
+
+- The UI does **not** interpolate `${VAR}` — values must be inline, which is why the example file has no variables.
+- `build:` is not usable there; the image must come from GHCR (first push to GitHub must have completed so CI built and published it).
+- Secrets entered in the UI are stored in the TrueNAS app configuration, not a file.
+
+**Network name note:** TrueNAS app networks are named `ix-<app>_default` on some versions and `ix-<app>-default` on newer ones. Do not guess — run `docker network ls | grep openwebui` (or `docker inspect <openwebui-container>`) and set `OPENWEBUI_NETWORK` accordingly. If the name differs, argus and Open WebUI will silently not see each other (`bad signal`/name resolution errors from Open WebUI are the symptom).
+
+### Post-deploy verification on the TrueNAS box
 
 ```sh
-docker inspect <openwebui-container> -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'
-# TrueNAS apps usually: ix-<app>_default
+# 1. Both containers up and healthy
+docker compose ps
+docker compose exec pangolin-audit node -e "fetch('http://localhost:8001/healthz').then(r=>r.text()).then(console.log)"
+docker compose exec truenas-mcp node -e "fetch('http://localhost:8000/healthz').then(r=>r.status).then(console.log)"
+
+# 2. Name resolution from the Open WebUI network (expect 200, not DNS errors)
+docker run --rm --network "$OPENWEBUI_NETWORK" curlimages/curl -sS http://pangolin-audit:8001/healthz
+docker run --rm --network "$OPENWEBUI_NETWORK" curlimages/curl -sS http://truenas-mcp:8000/healthz
+
+# 3. MCP handshake with auth (expect a JSON-RPC result, not 401)
+sh scripts/smoke.mcp.sh "$(grep ^AUDIT_TOKEN .env | cut -d= -f2)"
+
+# 4. @truenas/mcp reaches the NAS itself (check its TLS options if this fails)
+docker compose logs truenas-mcp | tail -20
+
+# 5. Spot-check redaction: call pangolin_list_sites in Open WebUI and search
+#    the response for ***REDACTED***; it must appear where secrets would be.
 ```
 
 ## Register in Open WebUI

@@ -1,0 +1,52 @@
+# Ready-to-paste variant for TrueNAS 25.10: Apps -> Discover -> Custom App ->
+# Install via YAML. The UI does NOT support ${VAR} interpolation, so replace
+# every __PLACEHOLDER__ below with the real value before installing.
+#
+# Differences from docker-compose.yml (which is for the SSH + .env path):
+#   - no build: section, image is pulled from GHCR (CI must have built it)
+#   - no ${VAR} interpolation: values are inline
+#   - OPENWEBUI_NETWORK is baked into the external network name directly
+#
+# Secrets entered here are stored in TrueNAS' app configuration. If you prefer
+# them on the filesystem instead, use the SSH path (docker compose + .env)
+# or the compose 'include:' feature pointing at files in a dataset.
+
+name: argus
+
+services:
+  pangolin-audit:
+    image: ghcr.io/vhschlenker/argus:latest
+    restart: unless-stopped
+    command: ["node", "dist/index.js"]
+    environment:
+      PANGOLIN_API_URL: https://api.example.com
+      PANGOLIN_API_KEY: __PANGOLIN_ORG_API_KEY_READ_ONLY__
+      AUDIT_TOKEN: __GENERATE_WITH_openssl_rand_hex_32__
+    networks: [openwebui]
+
+  truenas-mcp:
+    image: ghcr.io/vhschlenker/argus:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - npx -y supergateway
+        --stdio "npx -y @truenas/mcp"
+        --outputTransport streamableHttp
+        --streamableHttpPath /mcp
+        --port 8000
+        --healthEndpoint /healthz
+        --apiKey "$$TRUENAS_AUDIT_TOKEN"
+        --logFormat json
+    environment:
+      # The NAS itself, as reachable from the container (LAN IP or DNS name).
+      TRUENAS_URL: https://__TRUENAS_HOST__
+      TRUENAS_API_KEY: __AUDIT_RO_USER_LINKED_API_KEY__
+      TRUENAS_AUDIT_TOKEN: __GENERATE_WITH_openssl_rand_hex_32__
+    networks: [openwebui]
+
+networks:
+  openwebui:
+    external: true
+    # Verify on the box with: docker network ls | grep openwebui
+    # Recent TrueNAS app versions may use ix-openwebui-default (dash) instead.
+    name: __OPENWEBUI_NETWORK_NAME__
