@@ -79,7 +79,7 @@ Two supported paths on TrueNAS 25.10 (both end up with the same containers on th
 ssh admin@<truenas>
 git clone https://github.com/vhschlenker/argus.git && cd argus   # or rsync the folder from your workstation
 cp .env.example .env && vi .env        # fill in keys, tokens, network name
-docker run --rm -v "$PWD":/check -w /check node:22-slim node scripts/verify-env.mjs   # TrueNAS has no host Node
+docker run --rm -v "$PWD":/check -w /check node:26-slim node scripts/verify-env.mjs   # TrueNAS has no host Node
 docker network ls | grep openwebui     # confirm OPENWEBUI_NETWORK (see note below)
 docker compose up -d --build           # or pull ghcr.io/vhschlenker/argus once CI has built it
 ```
