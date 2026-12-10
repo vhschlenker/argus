@@ -95,9 +95,12 @@ export function registerTools(
       orgId: z.string().describe("Organization ID"),
       page: z.number().int().min(1).optional().describe("Page number"),
       pageSize: z.number().int().min(1).optional().describe("Results per page"),
+      query: z.string().optional().describe("Filter roles by name"),
+      sort_by: z.enum(["name"]).optional().describe("Field to sort by"),
+      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
     },
-    async ({ orgId, page, pageSize }) =>
-      json(`/org/${encodeURIComponent(orgId)}/roles`, { page, pageSize }),
+    async ({ orgId, page, pageSize, query, sort_by, order }) =>
+      json(`/org/${encodeURIComponent(orgId)}/roles`, { page, pageSize, query, sort_by, order }),
   );
 
   server.tool(
@@ -107,9 +110,23 @@ export function registerTools(
       orgId: z.string().describe("Organization ID"),
       page: z.number().int().min(1).optional().describe("Page number"),
       pageSize: z.number().int().min(1).optional().describe("Results per page"),
+      query: z.string().optional().describe("Search users"),
+      sort_by: z.enum(["username"]).optional().describe("Field to sort by"),
+      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
+      idp_id: z
+        .string()
+        .optional()
+        .describe('Filter by identity provider ID, or "internal" for internal users'),
     },
-    async ({ orgId, page, pageSize }) =>
-      json(`/org/${encodeURIComponent(orgId)}/users`, { page, pageSize }),
+    async ({ orgId, page, pageSize, query, sort_by, order, idp_id }) =>
+      json(`/org/${encodeURIComponent(orgId)}/users`, {
+        page,
+        pageSize,
+        query,
+        sort_by,
+        order,
+        idp_id,
+      }),
   );
 
   server.tool(
