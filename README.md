@@ -43,7 +43,7 @@ Paths follow the vendored OpenAPI spec in `specs/pangolin-openapi.json`.
 | `pangolin_get_access_logs` | `/org/{orgId}/logs/access` |
 | `pangolin_read` | any non-blocklisted GET path (generic escape hatch) |
 
-Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`. Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
+Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`, `virtual-api-key/{id}` (returns the decrypted secret). Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
 
 ## Prerequisites
 

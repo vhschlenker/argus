@@ -11,13 +11,16 @@
  * written in lowercase. Extra patterns can be added at runtime via the
  * PANGOLIN_BLOCKLIST_EXTRA environment variable (comma-separated regexes).
  */
-const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
+export const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
   /\/pick-site-defaults\/?$/,
   /\/pick-client-defaults\/?$/,
   /\/site-provisioning-keys(\/|$)/,
   /\/api-keys(\/|$)/,
   /\/access-tokens(\/|$)/,
   /virtual-api-keys(\/|$)/,
+  // GET /virtual-api-key/{id} returns the decrypted secret (spec description).
+  // Its /ai-budgets sub-path is budgets only and stays reachable.
+  /\/virtual-api-key\/[^/]+$/,
 ];
 
 function loadExtraPatterns(): RegExp[] {

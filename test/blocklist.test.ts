@@ -10,6 +10,12 @@ describe("blocklist", () => {
     expect(isBlockedPath("/org/1/api-keys/5/actions")).toBe(true);
     expect(isBlockedPath("/org/1/my-virtual-api-keys")).toBe(true);
     expect(isBlockedPath("/resource/3/access-tokens")).toBe(true);
+    expect(isBlockedPath("/virtual-api-key/vk_1")).toBe(true);
+    expect(isBlockedPath("/org/1/my-virtual-api-keys/vk_1")).toBe(true);
+  });
+
+  it("keeps the non-secret virtual key budget listing reachable", () => {
+    expect(isBlockedPath("/virtual-api-key/vk_1/ai-budgets")).toBe(false);
   });
 
   it("blocks regardless of query string and trailing slash", () => {
