@@ -28,8 +28,10 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - npx -y supergateway
-        --stdio "npx -y @truenas/mcp"
+      # Run the pinned binaries baked into the image; npx could silently
+      # fetch a different @truenas/mcp version from npm at container start.
+      - /app/node_modules/.bin/supergateway
+        --stdio "/app/node_modules/.bin/truenas-mcp"
         --outputTransport streamableHttp
         --streamableHttpPath /mcp
         --port 8000
@@ -45,7 +47,7 @@ services:
       # Bearer token Open WebUI must present to this gateway.
       TRUENAS_AUDIT_TOKEN: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
       # For extra @truenas/mcp options (e.g. TLS fingerprint pinning, check
-      # `npx -y @truenas/mcp --help`), add the environment variables it
+      # `/app/node_modules/.bin/truenas-mcp --help` in the container), add the environment variables it
       # expects directly below this line.
     networks: [openwebui]
 

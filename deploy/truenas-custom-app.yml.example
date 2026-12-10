@@ -29,8 +29,10 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - npx -y supergateway
-        --stdio "npx -y @truenas/mcp"
+      # Run the pinned binaries baked into the image; npx could silently
+      # fetch a different @truenas/mcp version from npm at container start.
+      - /app/node_modules/.bin/supergateway
+        --stdio "/app/node_modules/.bin/truenas-mcp"
         --outputTransport streamableHttp
         --streamableHttpPath /mcp
         --port 8000

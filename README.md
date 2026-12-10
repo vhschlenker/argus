@@ -160,4 +160,4 @@ npm run build
 
 - `@truenas/mcp` is early alpha; keep it pinned. Mutating tools are plan/confirm + elicitation gated upstream; through Open WebUI, elicitation forwarding is unverified — if mutating tools are refused, that is intended (RBAC blocks writes anyway).
 - TrueNAS responses pass through the official MCP without an additional redaction layer (RBAC limits them to `*.query`/`*.get_instance`); treat its output accordingly when auditing.
-- `npx -y @truenas/mcp` configuration (e.g. TLS fingerprint pinning) is passed through environment variables; check `npx -y @truenas/mcp --help` on first deploy.
+- `@truenas/mcp` configuration (e.g. TLS fingerprint pinning) is passed through environment variables; check `docker exec <truenas-mcp-container> /app/node_modules/.bin/truenas-mcp --help` on first deploy.
