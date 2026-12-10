@@ -25,7 +25,7 @@ Open WebUI (Docker on TrueNAS)
 | Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one, or with a token shorter than 32 characters or still set to an example `__PLACEHOLDER__`. supergateway cannot enforce that, so `verify-env.mjs` checks both tokens on the `.env` path; on the Custom App path, replacing the placeholder is manual. The TrueNAS gateway gets its token via `SUPERGATEWAY_API_KEY` (environment), never the command line, so it does not show up in `ps` on the host. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
 | Audit trail | All calls are logged as JSON lines (pangolin-audit: request log; truenas-mcp: supergateway `--logFormat json`) via `docker logs`. |
-| Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. On the TrueNAS side, supergateway's `--tools` flag can expose only a subset of the official MCP's tools (the rest are refused client-side); RBAC remains the real enforcement. |
+| Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. On the TrueNAS side the generated truenas-mcp config already offers only the reviewed tool list (`TRUENAS_TOOLS` in `src/truenas-config.ts`); RBAC remains the real enforcement. |
 
 ## Tools (pangolin-audit)
 
@@ -147,8 +147,10 @@ docker compose exec pangolin-audit node -e "fetch('http://localhost:8001/healthz
 # unauthenticated MCP call must be 401
 docker compose exec pangolin-audit node -e "fetch('http://localhost:8001/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'smoke',version:'0'}}})}).then(r=>console.log(r.status))"
 # authenticated initialize + tools/list: run scripts/smoke.mcp.sh AUDIT_TOKEN
-sh scripts/smoke.mcp.sh "$(grep AUDIT_TOKEN .env | cut -d= -f2)"
+sh scripts/smoke.mcp.sh "$(grep '^AUDIT_TOKEN=' .env | cut -d= -f2)"
 ```
+
+truenas-mcp runs stateful: an authenticated `initialize` answers with an `Mcp-Session-Id` header, and every later request must send it (without it: HTTP 400). `scripts/ci-smoke.sh` shows the full exchange, including `DELETE` to end the session.
 
 Then verify redaction in the first real audit: responses must show `***REDACTED***` where secrets would appear.
 

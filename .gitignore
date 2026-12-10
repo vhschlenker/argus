@@ -6,3 +6,5 @@ coverage
 !.env.example
 *.log
 .DS_Store
+# CI logs shared for debugging
+job-logs*.txt
