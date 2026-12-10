@@ -11,19 +11,18 @@ export interface ArgusConfig {
   port: number;
 }
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value || value.trim() === "") {
-    console.error(
-      `argus: refusing to start, required environment variable ${name} is not set.`,
-    );
-    process.exit(1);
-  }
-  return value.trim();
+/** Minimum bearer token length; `openssl rand -hex 32` yields 64. */
+const MIN_TOKEN_LENGTH = 32;
+
+function refuse(reason: string): never {
+  console.error(`argus: refusing to start, ${reason}`);
+  process.exit(1);
 }
 
-/** Minimum bearer token length; `openssl rand -hex 32` yields 64. */
-export const MIN_TOKEN_LENGTH = 32;
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  return value || refuse(`required environment variable ${name} is not set.`);
+}
 
 /**
  * Why a bearer token is unusable, or undefined if it is fine. Rejects the
@@ -40,52 +39,36 @@ export function weakTokenReason(token: string): string | undefined {
   return undefined;
 }
 
+/** Fails closed: any missing or invalid setting stops the process. */
 export function loadConfig(): ArgusConfig {
-  // Fail closed: without the API key every tool call would 401 anyway,
-  // and without the audit token the server would be unauthenticated.
   const pangolinApiUrl = requireEnv("PANGOLIN_API_URL").replace(/\/+$/, "");
   const pangolinApiKey = requireEnv("PANGOLIN_API_KEY");
   const auditToken = requireEnv("AUDIT_TOKEN");
   const weak = weakTokenReason(auditToken);
-  if (weak) {
-    console.error(`argus: refusing to start, AUDIT_TOKEN ${weak}.`);
-    process.exit(1);
-  }
+  if (weak) refuse(`AUDIT_TOKEN ${weak}.`);
 
-  let parsed: URL;
-  try {
-    parsed = new URL(pangolinApiUrl);
-  } catch {
-    console.error(
-      `argus: refusing to start, PANGOLIN_API_URL is not a valid URL: ${pangolinApiUrl}`,
-    );
-    process.exit(1);
+  if (!URL.canParse(pangolinApiUrl)) {
+    refuse(`PANGOLIN_API_URL is not a valid URL: ${pangolinApiUrl}`);
   }
   // Request URLs are built from absolute API paths, which silently drops any
   // path prefix in the base URL — reject that misconfiguration up front.
-  if (parsed.pathname !== "/") {
-    console.error(
-      `argus: refusing to start, PANGOLIN_API_URL must not include a path (got '${parsed.pathname}'); only scheme://host[:port] is supported, the /v1 prefix is added automatically.`,
+  const { pathname } = new URL(pangolinApiUrl);
+  if (pathname !== "/") {
+    refuse(
+      `PANGOLIN_API_URL must not include a path (got '${pathname}'); only scheme://host[:port] is supported, the /v1 prefix is added automatically.`,
     );
-    process.exit(1);
   }
 
   const portRaw = process.env.PORT?.trim();
   const port = portRaw ? Number(portRaw) : 8001;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error(
-      `argus: refusing to start, PORT must be an integer between 1 and 65535, got: '${portRaw ?? ""}'`,
-    );
-    process.exit(1);
+    refuse(`PORT must be an integer between 1 and 65535, got: '${portRaw ?? ""}'`);
   }
 
   try {
     loadBlocklist();
   } catch (error) {
-    console.error(
-      `argus: refusing to start, PANGOLIN_BLOCKLIST_EXTRA contains an invalid regex: ${String(error)}`,
-    );
-    process.exit(1);
+    refuse(`PANGOLIN_BLOCKLIST_EXTRA contains an invalid regex: ${String(error)}`);
   }
 
   return { pangolinApiUrl, pangolinApiKey, auditToken, port };

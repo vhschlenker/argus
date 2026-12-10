@@ -21,9 +21,9 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Name the LLM uses for the system in tool calls. */
-export const SYSTEM_NAME = "truenas";
+const SYSTEM_NAME = "truenas";
 export const DEFAULT_USERNAME = "audit-ro";
-export const DEFAULT_CONFIG_PATH = "/tmp/truenas-mcp/config.json";
+const DEFAULT_CONFIG_PATH = "/tmp/truenas-mcp/config.json";
 
 /**
  * Read-only tools offered to the LLM: every non-mutating tool of
@@ -182,19 +182,18 @@ export function buildTrueNasConfig(env: NodeJS.ProcessEnv): TrueNasMcpConfig {
   return { systems: [system], readOnly: true, tools: [...TRUENAS_TOOLS] };
 }
 
-export function writeTrueNasConfig(env: NodeJS.ProcessEnv): string {
+export function writeTrueNasConfig(env: NodeJS.ProcessEnv): { path: string; config: TrueNasMcpConfig } {
   const path = nonEmpty(env, "TRUENAS_MCP_CONFIG") ?? DEFAULT_CONFIG_PATH;
   const config = buildTrueNasConfig(env);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   // 0600 although it holds no secret: truenas-mcp warns on broader modes.
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  return path;
+  return { path, config };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const path = writeTrueNasConfig(process.env);
-    const config = buildTrueNasConfig(process.env);
+    const { path, config } = writeTrueNasConfig(process.env);
     const system = config.systems[0]!;
     console.error(
       JSON.stringify({

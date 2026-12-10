@@ -21,6 +21,8 @@ export const API_PREFIX = "/v1";
 
 export type QueryValue = string | number | boolean | undefined;
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 // No '%': percent-encoding could hide a blocked path from the blocklist
 // (e.g. /api%2Dkeys) while the upstream router decodes it.
 const PATH_CHARSET = /^\/[A-Za-z0-9\-_/.]*$/;
@@ -62,22 +64,6 @@ export function validatePath(path: string): string {
   return path;
 }
 
-export function buildUrl(
-  baseUrl: string,
-  path: string,
-  query?: Record<string, QueryValue>,
-): string {
-  const url = new URL(path, baseUrl);
-  if (query) {
-    for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    }
-  }
-  return url.toString();
-}
-
 /**
  * Perform a GET request against the Pangolin Integration API and return the
  * parsed JSON body with all secret material redacted. GET-only by
@@ -87,11 +73,12 @@ export async function pangolinGet(
   baseUrl: string,
   apiKey: string,
   path: string,
-  query?: Record<string, QueryValue>,
-  timeoutMs = 15_000,
+  query: Record<string, QueryValue> = {},
 ): Promise<unknown> {
-  const validated = validatePath(path);
-  const url = buildUrl(baseUrl, API_PREFIX + validated, query);
+  const url = new URL(API_PREFIX + validatePath(path), baseUrl);
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) url.searchParams.set(key, String(value));
+  }
 
   let response: Response;
   try {
@@ -101,7 +88,7 @@ export async function pangolinGet(
         Authorization: `Bearer ${apiKey}`,
         Accept: "application/json",
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
     throw new PangolinClientError(
@@ -122,13 +109,10 @@ export async function pangolinGet(
   }
 
   if (!response.ok) {
-    const message: string =
-      body !== null &&
-      typeof body === "object" &&
-      "message" in body &&
-      typeof (body as Record<string, unknown>).message === "string"
-        ? ((body as Record<string, unknown>).message as string)
-        : `Pangolin API responded with status ${response.status}`;
+    // Pangolin's error handler always sends { message, ... }.
+    const upstream = (body as { message?: unknown } | null)?.message;
+    const message =
+      typeof upstream === "string" ? upstream : `Pangolin API responded with status ${response.status}`;
     throw new PangolinClientError(
       `HTTP ${response.status}: ${redactString(message)}`,
       response.status,

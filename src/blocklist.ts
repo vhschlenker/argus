@@ -4,16 +4,16 @@
  * returns newtSecret and publicKey). They are blocked before any request is
  * made, regardless of what a caller asks for.
  *
- * Patterns are matched against the normalized path: query string and
- * trailing slash stripped, repeated slashes collapsed, and lowercased —
+ * Patterns are matched against the normalized path: trailing slash
+ * stripped, repeated slashes collapsed, and lowercased —
  * Pangolin's Express router matches case-insensitively, so /API-KEYS would
  * reach the same handler as /api-keys. Extra patterns must therefore be
  * written in lowercase. Extra patterns can be added at runtime via the
  * PANGOLIN_BLOCKLIST_EXTRA environment variable (comma-separated regexes).
  */
 export const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
-  /\/pick-site-defaults\/?$/,
-  /\/pick-client-defaults\/?$/,
+  /\/pick-site-defaults$/,
+  /\/pick-client-defaults$/,
   /\/site-provisioning-keys(\/|$)/,
   /\/api-keys(\/|$)/,
   /\/access-tokens(\/|$)/,
@@ -49,20 +49,13 @@ export function loadBlocklist(): RegExp[] {
   return compiled;
 }
 
-export function blockedPatterns(): RegExp[] {
-  return compiled ?? loadBlocklist();
-}
-
+/** Paths arrive query-free: validatePath's charset has no '?'. */
 export function normalizePath(path: string): string {
-  const withoutQuery = (path.split("?", 1)[0] ?? path)
-    .replace(/\/{2,}/g, "/")
-    .toLowerCase();
-  return withoutQuery.length > 1 && withoutQuery.endsWith("/")
-    ? withoutQuery.slice(0, -1)
-    : withoutQuery;
+  const collapsed = path.replace(/\/{2,}/g, "/").toLowerCase();
+  return collapsed.length > 1 ? collapsed.replace(/\/$/, "") : collapsed;
 }
 
 export function isBlockedPath(path: string): boolean {
   const normalized = normalizePath(path);
-  return blockedPatterns().some((re) => re.test(normalized));
+  return (compiled ?? loadBlocklist()).some((re) => re.test(normalized));
 }

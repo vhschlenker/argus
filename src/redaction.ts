@@ -19,9 +19,6 @@ const KEY_PATTERNS: RegExp[] = [
   /signature|hmac/i,
 ];
 
-// Additional exact key names observed in the Pangolin Integration API.
-const KEY_EXACT = new Set<string>(["newtSecret"]);
-
 // A value that looks like a machine-generated secret: long, restricted
 // charset, and mixed alphanumerics. Deliberately over-matches long IDs;
 // for an audit tool redacting too much is safe, redacting too little is not.
@@ -36,7 +33,6 @@ function looksLikeSecretValue(value: string, minLength: number): boolean {
 }
 
 function isSecretKey(key: string): boolean {
-  if (KEY_EXACT.has(key)) return true;
   return KEY_PATTERNS.some((re) => re.test(key));
 }
 
@@ -114,10 +110,6 @@ function isNameValuePair(obj: Record<string, unknown>): boolean {
 const IDENTIFIER_KEY =
   /^(?:id|name|alias|subdomain|fullDomain|baseDomain)$|[a-z](?:Id|Name)$/;
 
-function isIdentifierKey(key: string): boolean {
-  return IDENTIFIER_KEY.test(key);
-}
-
 function isPresent(val: unknown): boolean {
   return val !== null && val !== undefined && val !== "";
 }
@@ -139,7 +131,7 @@ export function redactDeep(value: unknown): unknown {
     for (const [key, val] of Object.entries(obj)) {
       if ((isSecretKey(key) || (pair && key === "value")) && isPresent(val)) {
         out[key] = REDACTED;
-      } else if (isIdentifierKey(key) && typeof val === "string") {
+      } else if (IDENTIFIER_KEY.test(key) && typeof val === "string") {
         out[key] = val;
       } else {
         out[key] = redactDeep(val);
