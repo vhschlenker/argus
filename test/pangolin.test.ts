@@ -34,6 +34,17 @@ describe("validatePath", () => {
     expect(() => validatePath("/org/o%2F..%2Fapi-keys")).toThrow(PangolinClientError);
   });
 
+  it("rejects undocumented paths with a 403", () => {
+    try {
+      validatePath("/org/1/brand-new-endpoint");
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(PangolinClientError);
+      expect((error as PangolinClientError).status).toBe(403);
+      expect((error as PangolinClientError).message).toContain("not a documented");
+    }
+  });
+
   it("accepts valid read-only paths", () => {
     expect(validatePath("/orgs")).toBe("/orgs");
     expect(validatePath("/org/1/sites")).toBe("/org/1/sites");

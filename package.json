@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "tsx src/index.ts",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "gen:allowlist": "tsx scripts/gen-allowlist.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

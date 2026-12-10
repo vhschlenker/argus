@@ -1,3 +1,4 @@
+import { isAllowedPath } from "./allowlist.js";
 import { isBlockedPath, normalizePath } from "./blocklist.js";
 import { redactDeep, redactString } from "./redaction.js";
 
@@ -27,7 +28,8 @@ const PATH_CHARSET = /^\/[A-Za-z0-9\-_/.]*$/;
 /**
  * Validate a caller-supplied API path before it is used in a request.
  * Must be an absolute path from the Pangolin Integration API, limited to a
- * safe charset, and must not be on the secret blocklist.
+ * safe charset, must not be on the secret blocklist, and must match a GET
+ * endpoint documented in the vendored spec (allowlist).
  */
 export function validatePath(path: string): string {
   if (!path.startsWith("/")) {
@@ -48,6 +50,12 @@ export function validatePath(path: string): string {
   if (isBlockedPath(path)) {
     throw new PangolinClientError(
       `path '${normalizePath(path)}' is blocked: it is known or suspected to return secret material`,
+      403,
+    );
+  }
+  if (!isAllowedPath(path)) {
+    throw new PangolinClientError(
+      `path '${normalizePath(path)}' is not a documented read-only endpoint of the Pangolin Integration API (allowlist generated from the vendored spec)`,
       403,
     );
   }

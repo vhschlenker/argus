@@ -151,12 +151,12 @@ export function registerTools(
 
   server.tool(
     "pangolin_read",
-    "Perform an arbitrary read-only GET against the Pangolin Integration API. Use this for endpoints without a dedicated tool; known secret-returning endpoints are blocked.",
+    "Perform a read-only GET against any documented Pangolin Integration API endpoint. Use this for endpoints without a dedicated tool; only GET paths from the Pangolin API spec are allowed, and known secret-returning endpoints are blocked.",
     {
       path: z
         .string()
         .describe(
-          "Absolute API path from the Pangolin Integration API, e.g. /org/{orgId}/clients",
+          "Absolute API path without the /v1 prefix, with parameters filled in, e.g. /org/home/clients",
         ),
       query: z
         .record(z.string(), z.string())
