@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ArgusConfig } from "../src/config.js";
 import { errorResult, registerTools } from "../src/tools.js";
@@ -17,11 +19,14 @@ const config: ArgusConfig = {
   port: 8001,
 };
 
+const schemas = new Map<string, Record<string, z.ZodType>>();
+
 function collectTools(): Map<string, Handler> {
   const tools = new Map<string, Handler>();
   const fake = {
-    tool: (name: string, _desc: string, _schema: unknown, handler: Handler) => {
+    tool: (name: string, _desc: string, schema: Record<string, z.ZodType>, handler: Handler) => {
       tools.set(name, handler);
+      schemas.set(name, schema);
     },
   };
   registerTools(fake as unknown as McpServer, config);
@@ -147,5 +152,75 @@ describe("audit tools", () => {
     const result = await collectTools().get("pangolin_list_clients")!({ orgId: "home/../api-keys" });
     expect(result.isError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// Every dedicated tool's parameters must exist in the vendored spec with a
+// compatible type, so a regenerated spec that renames or retypes a parameter
+// fails here instead of silently sending ignored query strings.
+describe("tool parameters match the vendored spec", () => {
+  const spec = JSON.parse(readFileSync("specs/pangolin-openapi.json", "utf8")) as {
+    paths: Record<string, { get: { parameters?: Array<{ name: string; in: string; schema: Record<string, unknown> }> } }>;
+  };
+  collectTools();
+  const toolPath: Record<string, string> = {
+    pangolin_list_orgs: "/orgs",
+    pangolin_list_sites: "/org/{orgId}/sites",
+    pangolin_list_resources: "/org/{orgId}/resources",
+    pangolin_list_rules: "/resource/{resourceId}/rules",
+    pangolin_list_roles: "/org/{orgId}/roles",
+    pangolin_list_users: "/org/{orgId}/users",
+    pangolin_list_domains: "/org/{orgId}/domains",
+    pangolin_get_access_logs: "/org/{orgId}/logs/access",
+    pangolin_get_action_logs: "/org/{orgId}/logs/action",
+    pangolin_get_ssh_sessions: "/org/{orgId}/logs/ssh",
+    pangolin_get_ssh_session_commands: "/org/{orgId}/logs/ssh/{sshSessionLogId}/commands",
+    pangolin_list_clients: "/org/{orgId}/clients",
+    pangolin_list_user_devices: "/org/{orgId}/user-devices",
+    pangolin_list_resource_policies: "/org/{orgId}/resource-policies",
+    pangolin_get_resource_whitelist: "/resource/{resourceId}/whitelist",
+  };
+
+  it("maps every dedicated tool", () => {
+    expect(Object.keys(toolPath).sort()).toEqual([...schemas.keys()].filter((n) => n !== "pangolin_read").sort());
+  });
+
+  // Unwrap .optional()/.describe() to the base zod type name.
+  function baseType(schema: z.ZodType): { type: string; values?: string[] } {
+    let inner: z.ZodType = schema;
+    while (inner instanceof z.ZodOptional) inner = inner.unwrap() as z.ZodType;
+    if (inner instanceof z.ZodEnum) return { type: "enum", values: inner.options as string[] };
+    if (inner instanceof z.ZodNumber) return { type: "number" };
+    if (inner instanceof z.ZodBoolean) return { type: "boolean" };
+    if (inner instanceof z.ZodString) return { type: "string" };
+    return { type: "other" };
+  }
+
+  function specTypes(schema: Record<string, unknown>): string[] {
+    if (Array.isArray(schema.anyOf)) return (schema.anyOf as Array<Record<string, unknown>>).flatMap(specTypes);
+    return [String(schema.type)];
+  }
+
+  it.each(Object.entries(toolPath))("%s -> %s", (tool, path) => {
+    const op = spec.paths[path]?.get;
+    expect(op, `spec has no GET ${path}`).toBeDefined();
+    const params = new Map((op!.parameters ?? []).map((p) => [p.name, p]));
+    for (const [name, schema] of Object.entries(schemas.get(tool)!)) {
+      const param = params.get(name);
+      expect(param, `${tool}: '${name}' is not a parameter of GET ${path}`).toBeDefined();
+      expect(param!.in, `${tool}: '${name}' location`).toBe(path.includes(`{${name}}`) ? "path" : "query");
+      // Path params are strings on the wire whatever either side declares
+      // (Pangolin documents some numeric IDs as string and coerces them).
+      if (param!.in === "path") continue;
+      const ours = baseType(schema);
+      const theirs = specTypes(param!.schema);
+      if (ours.type === "number") expect(theirs.some((t) => t === "integer" || t === "number"), `${tool}.${name}`).toBe(true);
+      if (ours.type === "boolean") expect(theirs, `${tool}.${name}`).toContain("boolean");
+      if (ours.type === "enum") expect(param!.schema.enum, `${tool}.${name}`).toEqual(ours.values);
+      // Strings may carry comma-separated lists where the spec says array.
+      if (ours.type === "string") {
+        expect(theirs.some((t) => t === "string" || t === "array"), `${tool}.${name}: spec type ${theirs}`).toBe(true);
+      }
+    }
   });
 });
