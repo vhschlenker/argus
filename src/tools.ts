@@ -1,34 +1,46 @@
-import type { ArgusConfig } from "./config.js";
-import { pangolinGet, PangolinClientError } from "./pangolin.js";
-import { redactString } from "./redaction.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { ArgusConfig } from "./config.js";
+import { pangolinGet, PangolinClientError, type QueryValue } from "./pangolin.js";
+import { redactString } from "./redaction.js";
 
 /**
  * Read-only audit tool surface for the Pangolin Integration API.
  *
  * Every tool is a GET against the upstream API. Paths and query parameters
- * follow the vendored OpenAPI specification in specs/pangolin-openapi.json.
- * Responses pass through the central redaction layer before they are
- * returned to the LLM.
+ * follow the vendored OpenAPI spec (test/tools.test.ts checks each parameter
+ * against it); responses pass through the redaction layer in pangolinGet.
  */
 
-export function registerTools(
-  server: import("@modelcontextprotocol/sdk/server/mcp.js").McpServer,
-  config: ArgusConfig,
-): void {
-  const get = (path: string, query?: Record<string, string | number | boolean | undefined>) =>
-    pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
+// Parameter fragments shared by several tools, named as in the spec.
+const orgId = z.string().describe("Organization ID, e.g. from pangolin_list_orgs");
+const resourceId = z.number().int().positive().describe("Resource ID");
+const paging = {
+  page: z.number().int().min(1).optional().describe("Page number"),
+  pageSize: z.number().int().min(1).optional().describe("Results per page"),
+  query: z.string().optional().describe("Search filter"),
+};
+const limitOffset = {
+  limit: z.string().optional().describe("Maximum number of results (default 1000)"),
+  offset: z.string().optional().describe("Offset into the result list"),
+};
+const timeRange = {
+  timeStart: z.string().optional().describe("ISO date-time; logs since (default: 7 days ago)"),
+  timeEnd: z.string().optional().describe("ISO date-time; logs until (default: now)"),
+};
+const order = z.enum(["asc", "desc"]).optional().describe("Sort order");
+const agent = z
+  .enum(["windows", "android", "cli", "olm", "macos", "ios", "ipados", "unknown"])
+  .optional()
+  .describe("Filter by agent type");
 
-  const json = async (path: string, query?: Record<string, string | number | boolean | undefined>) => {
+const org = (id: string) => `/org/${encodeURIComponent(id)}`;
+
+export function registerTools(server: McpServer, config: ArgusConfig): void {
+  const json = async (path: string, query?: Record<string, QueryValue>) => {
     try {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(await get(path, query), null, 2),
-          },
-        ],
-      };
+      const body = await pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
+      return { content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] };
     } catch (error) {
       return errorResult(error);
     }
@@ -37,161 +49,87 @@ export function registerTools(
   server.tool(
     "pangolin_list_orgs",
     "List all organizations visible to the API key. Read-only.",
-    {
-      limit: z.string().optional().describe("Maximum number of results"),
-      offset: z.string().optional().describe("Offset into the result list"),
-    },
-    async ({ limit, offset }) => json("/orgs", { limit, offset }),
+    { ...limitOffset },
+    async (q) => json("/orgs", q),
   );
 
   server.tool(
     "pangolin_list_sites",
     "List the sites (Pangolin instances behind this Pangolin) of an organization, including online status. Read-only.",
     {
-      orgId: z.string().describe("Organization ID, e.g. from pangolin_list_orgs"),
-      page: z.number().int().min(1).optional().describe("Page number"),
-      pageSize: z.number().int().min(1).optional().describe("Results per page"),
+      orgId,
+      ...paging,
       online: z.boolean().optional().describe("Filter by online status"),
     },
-    async ({ orgId, page, pageSize, online }) =>
-      json(`/org/${encodeURIComponent(orgId)}/sites`, { page, pageSize, online }),
+    async ({ orgId, ...q }) => json(`${org(orgId)}/sites`, q),
   );
 
   server.tool(
     "pangolin_list_resources",
     "List the resources (proxied services) of an organization, including auth state, protocol and health status. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
-      page: z.number().int().min(1).optional().describe("Page number"),
-      pageSize: z.number().int().min(1).optional().describe("Results per page"),
+      orgId,
+      ...paging,
       enabled: z.boolean().optional().describe("Filter by enabled state"),
       siteId: z.number().int().optional().describe("Filter by site ID"),
     },
-    async ({ orgId, page, pageSize, enabled, siteId }) =>
-      json(`/org/${encodeURIComponent(orgId)}/resources`, {
-        page,
-        pageSize,
-        enabled,
-        siteId,
-      }),
+    async ({ orgId, ...q }) => json(`${org(orgId)}/resources`, q),
   );
 
   server.tool(
     "pangolin_list_rules",
     "List the access rules attached to a resource. Read-only.",
-    {
-      resourceId: z.number().int().positive().describe("Resource ID"),
-      limit: z.string().optional().describe("Maximum number of results"),
-      offset: z.string().optional().describe("Offset into the result list"),
-    },
-    async ({ resourceId, limit, offset }) =>
-      json(`/resource/${resourceId}/rules`, { limit, offset }),
+    { resourceId, ...limitOffset },
+    async ({ resourceId, ...q }) => json(`/resource/${resourceId}/rules`, q),
   );
 
   server.tool(
     "pangolin_list_roles",
     "List the roles of an organization, including SSH sudo mode and device approval settings. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
-      page: z.number().int().min(1).optional().describe("Page number"),
-      pageSize: z.number().int().min(1).optional().describe("Results per page"),
-      query: z.string().optional().describe("Filter roles by name"),
+      orgId,
+      ...paging,
       sort_by: z.enum(["name"]).optional().describe("Field to sort by"),
-      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
+      order,
     },
-    async ({ orgId, page, pageSize, query, sort_by, order }) =>
-      json(`/org/${encodeURIComponent(orgId)}/roles`, { page, pageSize, query, sort_by, order }),
+    async ({ orgId, ...q }) => json(`${org(orgId)}/roles`, q),
   );
 
   server.tool(
     "pangolin_list_users",
     "List the users of an organization. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
-      page: z.number().int().min(1).optional().describe("Page number"),
-      pageSize: z.number().int().min(1).optional().describe("Results per page"),
-      query: z.string().optional().describe("Search users"),
+      orgId,
+      ...paging,
       sort_by: z.enum(["username"]).optional().describe("Field to sort by"),
-      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
+      order,
       idp_id: z
         .string()
         .optional()
         .describe('Filter by identity provider ID, or "internal" for internal users'),
     },
-    async ({ orgId, page, pageSize, query, sort_by, order, idp_id }) =>
-      json(`/org/${encodeURIComponent(orgId)}/users`, {
-        page,
-        pageSize,
-        query,
-        sort_by,
-        order,
-        idp_id,
-      }),
+    async ({ orgId, ...q }) => json(`${org(orgId)}/users`, q),
   );
 
   server.tool(
     "pangolin_list_domains",
     "List the domains attached to an organization. Read-only.",
-    {
-      orgId: z.string().describe("Organization ID"),
-      limit: z.string().optional().describe("Maximum number of results"),
-      offset: z.string().optional().describe("Offset into the result list"),
-    },
-    async ({ orgId, limit, offset }) =>
-      json(`/org/${encodeURIComponent(orgId)}/domains`, { limit, offset }),
+    { orgId, ...limitOffset },
+    async ({ orgId, ...q }) => json(`${org(orgId)}/domains`, q),
   );
 
   server.tool(
     "pangolin_get_access_logs",
     "Read the access log of an organization (recent connections to resources). Useful for security audits. Read-only.",
-    {
-      orgId: z.string().describe("Organization ID"),
-      timeStart: z
-        .string()
-        .optional()
-        .describe("Filter: logs since this timestamp"),
-      timeEnd: z
-        .string()
-        .optional()
-        .describe("Filter: logs until this timestamp"),
-      limit: z.string().optional().describe("Maximum number of results"),
-      offset: z.string().optional().describe("Offset into the result list"),
-    },
-    async ({ orgId, timeStart, timeEnd, limit, offset }) =>
-      json(`/org/${encodeURIComponent(orgId)}/logs/access`, {
-        timeStart,
-        timeEnd,
-        limit,
-        offset,
-      }),
+    { orgId, ...timeRange, ...limitOffset },
+    async ({ orgId, ...q }) => json(`${org(orgId)}/logs/access`, q),
   );
-
-  const timeRange = {
-    timeStart: z
-      .string()
-      .optional()
-      .describe("ISO date-time; logs since (default: 7 days ago)"),
-    timeEnd: z
-      .string()
-      .optional()
-      .describe("ISO date-time; logs until (default: now)"),
-  };
-  const limitOffset = {
-    limit: z.string().optional().describe("Maximum number of results (default 1000)"),
-    offset: z.string().optional().describe("Offset into the result list"),
-  };
-  const paging = {
-    page: z.number().int().min(1).optional().describe("Page number"),
-    pageSize: z.number().int().min(1).optional().describe("Results per page"),
-    query: z.string().optional().describe("Search filter"),
-  };
-  const org = (orgId: string) => `/org/${encodeURIComponent(orgId)}`;
 
   server.tool(
     "pangolin_get_action_logs",
     "Read the action audit log of an organization: who changed what (admin and API actions). Useful for spotting unexpected configuration changes. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
+      orgId,
       ...timeRange,
       action: z.string().optional().describe("Filter by action name"),
       actorType: z.string().optional().describe("Filter by actor type"),
@@ -206,7 +144,7 @@ export function registerTools(
     "pangolin_get_ssh_sessions",
     "Read the SSH session log of an organization (who opened SSH sessions to which resource, via SSH or the browser terminal). Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
+      orgId,
       ...timeRange,
       siteResourceId: z.string().optional().describe("Filter by private (site) resource ID"),
       resourceId: z.number().int().optional().describe("Filter by public resource ID (browser terminal sessions)"),
@@ -224,7 +162,7 @@ export function registerTools(
     "pangolin_get_ssh_session_commands",
     "List the commands run in one SSH session (from pangolin_get_ssh_sessions). Command lines may contain secrets; long tokens are redacted, short passwords may not be. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
+      orgId,
       sshSessionLogId: z.number().int().positive().describe("SSH session log ID"),
       ...limitOffset,
     },
@@ -236,19 +174,13 @@ export function registerTools(
     "pangolin_list_clients",
     "List the machine clients of an organization, including online status, agent type and traffic. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
+      orgId,
       ...paging,
       sort_by: z.enum(["name", "megabytesIn", "megabytesOut"]).optional().describe("Field to sort by"),
-      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
+      order,
       online: z.boolean().optional().describe("Filter by online status"),
-      agent: z
-        .enum(["windows", "android", "cli", "olm", "macos", "ios", "ipados", "unknown"])
-        .optional()
-        .describe("Filter by agent type"),
-      status: z
-        .string()
-        .optional()
-        .describe("Comma-separated: active, blocked, archived (default: active)"),
+      agent,
+      status: z.string().optional().describe("Comma-separated: active, blocked, archived (default: active)"),
     },
     async ({ orgId, ...q }) => json(`${org(orgId)}/clients`, q),
   );
@@ -257,18 +189,15 @@ export function registerTools(
     "pangolin_list_user_devices",
     "List the user devices of an organization, including approval status, agent type, first/last seen and traffic. Useful for spotting unknown or unapproved devices. Read-only.",
     {
-      orgId: z.string().describe("Organization ID"),
+      orgId,
       ...paging,
       sort_by: z
         .enum(["megabytesIn", "megabytesOut", "firstSeen", "lastSeen"])
         .optional()
         .describe("Field to sort by"),
-      order: z.enum(["asc", "desc"]).optional().describe("Sort order"),
+      order,
       online: z.boolean().optional().describe("Filter by online status"),
-      agent: z
-        .enum(["windows", "android", "cli", "olm", "macos", "ios", "ipados", "unknown"])
-        .optional()
-        .describe("Filter by agent type"),
+      agent,
       userId: z.string().optional().describe("Filter by user ID"),
       status: z
         .string()
@@ -281,19 +210,14 @@ export function registerTools(
   server.tool(
     "pangolin_list_resource_policies",
     "List the shared resource policies of an organization (auth, SSO, header auth and mTLS settings shared across resources). Read-only.",
-    {
-      orgId: z.string().describe("Organization ID"),
-      ...paging,
-    },
+    { orgId, ...paging },
     async ({ orgId, ...q }) => json(`${org(orgId)}/resource-policies`, q),
   );
 
   server.tool(
     "pangolin_get_resource_whitelist",
     "Get the email whitelist of a public resource (who may log in via email OTP). Read-only.",
-    {
-      resourceId: z.number().int().positive().describe("Resource ID"),
-    },
+    { resourceId },
     async ({ resourceId }) => json(`/resource/${resourceId}/whitelist`),
   );
 
@@ -303,9 +227,7 @@ export function registerTools(
     {
       path: z
         .string()
-        .describe(
-          "Absolute API path without the /v1 prefix, with parameters filled in, e.g. /org/home/clients",
-        ),
+        .describe("Absolute API path without the /v1 prefix, with parameters filled in, e.g. /org/home/clients"),
       query: z
         .record(z.string(), z.string())
         .optional()
@@ -320,8 +242,5 @@ export function errorResult(error: unknown) {
     error instanceof PangolinClientError
       ? error.message
       : `internal error: ${redactString(String(error))}`;
-  return {
-    content: [{ type: "text" as const, text: message }],
-    isError: true,
-  };
+  return { content: [{ type: "text" as const, text: message }], isError: true };
 }
