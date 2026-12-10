@@ -29,8 +29,20 @@ function loadExtraPatterns(): RegExp[] {
     .map((s) => new RegExp(s));
 }
 
+let compiled: RegExp[] | undefined;
+
+/**
+ * (Re)compile the blocklist from the defaults plus PANGOLIN_BLOCKLIST_EXTRA.
+ * Called once at startup by loadConfig so an invalid regex stops the server
+ * instead of failing every request later. Throws SyntaxError on bad input.
+ */
+export function loadBlocklist(): RegExp[] {
+  compiled = [...DEFAULT_BLOCKED_PATTERNS, ...loadExtraPatterns()];
+  return compiled;
+}
+
 export function blockedPatterns(): RegExp[] {
-  return [...DEFAULT_BLOCKED_PATTERNS, ...loadExtraPatterns()];
+  return compiled ?? loadBlocklist();
 }
 
 export function normalizePath(path: string): string {

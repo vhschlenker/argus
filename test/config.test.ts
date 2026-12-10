@@ -9,6 +9,7 @@ function setRequiredEnv(): void {
 
 afterEach(() => {
   delete process.env.PORT;
+  delete process.env.PANGOLIN_BLOCKLIST_EXTRA;
   vi.restoreAllMocks();
 });
 
@@ -73,5 +74,25 @@ describe("loadConfig", () => {
       });
     expect(() => loadConfig()).toThrow("process.exit called");
     expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("refuses to start with an invalid PANGOLIN_BLOCKLIST_EXTRA regex", () => {
+    setRequiredEnv();
+    process.env.PANGOLIN_BLOCKLIST_EXTRA = "/ok,/broken(";
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => {
+        throw new Error("process.exit called");
+      });
+    expect(() => loadConfig()).toThrow("process.exit called");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("applies valid PANGOLIN_BLOCKLIST_EXTRA patterns at startup", async () => {
+    setRequiredEnv();
+    process.env.PANGOLIN_BLOCKLIST_EXTRA = "/idp(/|$)";
+    loadConfig();
+    const { isBlockedPath } = await import("../src/blocklist.js");
+    expect(isBlockedPath("/org/1/idp")).toBe(true);
   });
 });

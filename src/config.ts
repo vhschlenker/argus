@@ -1,3 +1,5 @@
+import { loadBlocklist } from "./blocklist.js";
+
 export interface ArgusConfig {
   /** Base URL of the Pangolin Integration API, scheme://host[:port], no path. */
   pangolinApiUrl: string;
@@ -50,6 +52,15 @@ export function loadConfig(): ArgusConfig {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error(
       `argus: refusing to start, PORT must be an integer between 1 and 65535, got: '${portRaw ?? ""}'`,
+    );
+    process.exit(1);
+  }
+
+  try {
+    loadBlocklist();
+  } catch (error) {
+    console.error(
+      `argus: refusing to start, PANGOLIN_BLOCKLIST_EXTRA contains an invalid regex: ${String(error)}`,
     );
     process.exit(1);
   }
