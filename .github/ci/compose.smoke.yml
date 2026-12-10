@@ -1,0 +1,7 @@
+# CI-only override for scripts/ci-smoke.sh: publish both MCP endpoints on the
+# runner's loopback. Production compose publishes nothing.
+services:
+  pangolin-audit:
+    ports: ["127.0.0.1:8001:8001"]
+  truenas-mcp:
+    ports: ["127.0.0.1:8000:8000"]

@@ -24,8 +24,40 @@ jobs:
       # Keep the dependency tree clean (e.g. the cross-spawn override).
       - run: npm audit
 
-  docker:
+  # Build the image once, then prove it works: both services healthy, auth
+  # enforced, path guards active, no tokens in process command lines, weak
+  # tokens refused. Runs on PRs too, so Dockerfile breaks surface before merge.
+  smoke:
     needs: test
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/ci/compose.smoke.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write CI .env (dummy upstreams, random tokens)
+        run: |
+          {
+            echo "PANGOLIN_API_URL=https://pangolin.invalid"
+            echo "PANGOLIN_API_KEY=ci-dummy"
+            echo "AUDIT_TOKEN=$(openssl rand -hex 32)"
+            echo "TRUENAS_URL=https://truenas.invalid"
+            echo "TRUENAS_API_KEY=ci-dummy"
+            echo "TRUENAS_AUDIT_TOKEN=$(openssl rand -hex 32)"
+            echo "OPENWEBUI_NETWORK=argus-ci"
+          } > .env
+          node scripts/verify-env.mjs .env docker-compose.yml
+      - run: docker network create argus-ci
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - run: sh scripts/ci-smoke.sh
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes
+
+  docker:
+    needs: [test, smoke]
     # Build and push on every push to main (latest + sha) and on version tags.
     # QEMU cannot run Node 26's arm64 binary (SIGILL in npm ci), so each
     # platform builds on a native runner and the merge job assembles the
