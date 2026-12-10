@@ -72,9 +72,13 @@ jobs:
           cache-from: type=gha,scope=build-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=build-${{ env.PLATFORM_PAIR }}
       - name: Export digest
+        # Artifact file names cannot contain ':', so store the hex part only
+        # (sha256:<hex> -> <hex>); the merge job re-adds the prefix.
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p "$RUNNER_TEMP/digests"
-          echo "${{ steps.build.outputs.digest }}" > "$RUNNER_TEMP/digests/${{ steps.build.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
       - uses: actions/upload-artifact@v7
         with:
           name: digests-${{ env.PLATFORM_PAIR }}
@@ -117,6 +121,6 @@ jobs:
           done <<< "${{ steps.meta.outputs.tags }}"
           digest_args=()
           for digest_file in *; do
-            digest_args+=("$image@$(cat "$digest_file")")
+            digest_args+=("$image@sha256:$digest_file")
           done
           docker buildx imagetools create "${tag_args[@]}" "${digest_args[@]}"
