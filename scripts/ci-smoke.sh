@@ -87,12 +87,17 @@ code=$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","method":"noti
 tools=$(mcp_json | node -e '
   const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
   console.log(m.result.tools.map((t) => t.name).sort().join(" "));')
-count=$(echo "$tools" | wc -w | tr -d ' ')
-[ "$count" = "66" ] || fail "truenas-mcp lists $count tools, expected the 66 allowlisted ones: $tools"
-for denied in app_logs vm_logs vm_console_read snapshots_create vm_stop service_control; do
+# Expected set straight from the image's compiled allowlist, so this check
+# cannot drift from TRUENAS_TOOLS.
+expected=$(docker compose exec -T truenas-mcp node --input-type=module -e '
+  const m = await import("/app/dist/truenas-config.js");
+  console.log([...m.TRUENAS_TOOLS].sort().join(" "));')
+[ -n "$expected" ] || fail "could not read TRUENAS_TOOLS from the image"
+[ "$tools" = "$expected" ] || fail "truenas-mcp serves a different tool set than TRUENAS_TOOLS: served [$tools] expected [$expected]"
+for denied in app_logs vm_logs vm_console_read ups_config snapshots_create vm_stop service_control; do
   case " $tools " in *" $denied "*) fail "truenas-mcp offers $denied" ;; esac
 done
-ok "66 read-only tools; no log/console or mutating tools"
+ok "exactly the $(echo "$tools" | wc -w | tr -d ' ') allowlisted read-only tools; no log/console, excluded or mutating tools"
 session=$SESSION_ID; SESSION_ID=
 [ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","id":3,"method":"tools/list"}')" = "400" ] ||
   fail "a request without Mcp-Session-Id was not refused: stateful mode is off"
