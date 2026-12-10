@@ -43,7 +43,9 @@ Assumption audit 2026-12-10 (evidence in parentheses; upstream sources were read
 - `dependabot.yml` validates against SchemaStore's schema (0 errors; a typo is caught); CodeQL init accepts `languages`/`build-mode`/`queries`.
 - CI run of commit 4650c27 (job log): smoke job passed in real containers — both healthchecks healthy, `.bin` launch, SUPERGATEWAY_API_KEY enforced, uid 1000, no token in any `/proc/*/cmdline`, pinned @truenas/mcp, weak tokens refused. Trivy then failed on npm's bundled node-tar and Debian libc/zstd → fixed (eedbbb1), then base switched to Alpine (49be248).
 
-NOT verified anywhere yet: CI for commits after 4650c27 (truenas-config smoke checks, Alpine image incl. its Trivy result, multi-arch merge), a real NAS (login with username+key, TLS pin, tool output), a real Pangolin of the user's version (spec match, `/v1` calls), TrueNAS Custom App UI honoring `external: true` networks and not interpolating `${VAR}`, Open WebUI elicitation forwarding.
+- CI fully green for commit 19c4b82 (reported by the user 2026-12-10, log not reviewed): tests, workflow lint, smoke incl. the generated truenas-mcp config and no-package-manager checks, Trivy on the Alpine image, native per-arch builds and the multi-arch manifest merge to ghcr.io.
+
+NOT verified anywhere yet: a real NAS (login with username+key, TLS pin, tool output), a real Pangolin of the user's version (spec match, `/v1` calls), TrueNAS Custom App UI honoring `external: true` networks and not interpolating `${VAR}`, Open WebUI elicitation forwarding.
 
 Verified locally 2026-12-10 (real processes, no Docker): supergateway 4.4.0 enforces `SUPERGATEWAY_API_KEY` (401 without/with wrong key, 200 with the right one), the key does not appear in its argv, `/healthz` answers 200; `scripts/ci-smoke.sh` passes against real pangolin-audit + supergateway (with a fake `docker` shim) and fails on a token mismatch; `npm audit signatures` passes.
 
@@ -53,8 +55,8 @@ Dev machine has no `gh` CLI and no Docker: repo creation on GitHub is manual (us
 
 ## Pending steps
 
-1. Push to GitHub (`vhschlenker/argus`, public, must be created first).
-2. CI must go fully green: tests + per-arch native builds + manifest merge to `ghcr.io/vhschlenker/argus` (last run failed at digest upload; fixed, needs a re-run).
+1. ~~Push to GitHub~~ and ~~green CI incl. multi-arch publish~~ — done 2026-12-10 (19c4b82).
+2. Before deploying: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUENAS_TLS_FINGERPRINT`, run `verify-env.mjs`.
 3. On-box deployment on TrueNAS 25.10 (Path 1: SSH + .env, or Path 2: Custom App YAML — see README).
 4. Open WebUI: register 3 MCP connections (pangolin-audit, truenas-mcp, Pangolin docs), then the redaction spot-check.
 
