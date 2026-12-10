@@ -17,6 +17,12 @@ services:
       PANGOLIN_API_KEY: ${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}
       # Bearer token Open WebUI must present. Server refuses to start without it.
       AUDIT_TOKEN: ${AUDIT_TOKEN:?set AUDIT_TOKEN in .env}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     networks: [openwebui]
 
   # Official TrueNAS MCP (pinned) behind supergateway, stdio -> Streamable HTTP.
@@ -49,6 +55,12 @@ services:
       # For extra @truenas/mcp options (e.g. TLS fingerprint pinning, check
       # `/app/node_modules/.bin/truenas-mcp --help` in the container), add the environment variables it
       # expects directly below this line.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     networks: [openwebui]
 
 networks:

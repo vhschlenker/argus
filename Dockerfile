@@ -14,6 +14,11 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 USER node
+# Probes /healthz on PORT (default 8001, the pangolin-audit server). The
+# truenas-mcp compose service overrides this for supergateway on port 8000.
+# No curl/wget in the slim image, so use Node's built-in fetch.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8001)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 # Default: the pangolin-audit MCP server. The truenas-mcp compose service
 # overrides the command to run supergateway + @truenas/mcp from the same image.
 CMD ["node", "dist/index.js"]
