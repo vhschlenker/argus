@@ -68,6 +68,31 @@ echo "--- truenas-mcp (supergateway) auth via SUPERGATEWAY_API_KEY"
 [ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN")" = "200" ] || fail "truenas-mcp rejected the right token"
 ok "401 without / with wrong token, 200 with the right one"
 
+echo "--- truenas-mcp serves the generated read-only config"
+# The child runs against a dummy host (*.invalid): it starts, serves no
+# system, and still answers initialize and tools/list. supergateway frames
+# replies as SSE (data: lines).
+mcp_json() { sed -n 's/^data: //p' /tmp/ci-smoke.out; }
+[ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN")" = "200" ] || fail "truenas-mcp initialize HTTP"
+mcp_json | grep -q '"name":"truenas-mcp"' || fail "truenas-mcp did not answer initialize: $(cat /tmp/ci-smoke.out)"
+ok "initialize answered by truenas-mcp (config file found and accepted)"
+[ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" = "200" ] ||
+  fail "truenas-mcp tools/list HTTP"
+tools=$(mcp_json | node -e '
+  const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
+  console.log(m.result.tools.map((t) => t.name).sort().join(" "));')
+count=$(echo "$tools" | wc -w | tr -d ' ')
+[ "$count" = "66" ] || fail "truenas-mcp lists $count tools, expected the 66 allowlisted ones: $tools"
+for denied in app_logs vm_logs vm_console_read snapshots_create vm_stop service_control; do
+  case " $tools " in *" $denied "*) fail "truenas-mcp offers $denied" ;; esac
+done
+ok "66 read-only tools; no log/console or mutating tools"
+cfg_check=$(docker compose exec -T truenas-mcp node -p '
+  const fs = require("fs"), p = process.env.TRUENAS_MCP_CONFIG;
+  [(fs.statSync(p).mode & 0o777).toString(8), fs.readFileSync(p, "utf8").includes(process.env.TRUENAS_API_KEY)].join(" ")')
+[ "$cfg_check" = "600 false" ] || fail "config file mode/contents check returned '$cfg_check' (want '600 false')"
+ok "config file is 0600 and holds no API key"
+
 echo "--- process hygiene"
 for svc in pangolin-audit truenas-mcp; do
   uid=$(docker compose exec -T "$svc" id -u)
