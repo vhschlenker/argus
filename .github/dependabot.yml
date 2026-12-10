@@ -32,6 +32,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # Base image digest bumps are mostly OS security rebuilds: short cooldown.
+    # Base image digest bumps are mostly OS security rebuilds: shorter
+    # cooldown than code dependencies (7 days, zizmor's minimum).
     cooldown:
-      default-days: 3
+      default-days: 7

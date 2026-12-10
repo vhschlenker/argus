@@ -9,20 +9,56 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs are cancelled; pushes to main and tags always finish
+# (a cancelled run could leave a half-published image).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-          cache: npm
+          # No dependency cache: a poisoned cache entry could reach a workflow
+          # that publishes images, and the tree is small enough to not need it.
+          package-manager-cache: false
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       # Keep the dependency tree clean (e.g. the cross-spawn override).
       - run: npm audit
+      # Verify registry signatures and provenance attestations of every
+      # installed package: catches tarballs not published through npm.
+      - run: npm audit signatures
+
+  # Static analysis of the workflows themselves: zizmor for security issues
+  # (template injection, credential persistence, unpinned uses, ...),
+  # actionlint for syntax and expression errors.
+  lint-workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          # Fail the job on findings instead of uploading SARIF (which would
+          # need security-events: write).
+          advanced-security: false
+      - name: actionlint
+        run: >-
+          docker run --rm -v "$PWD:/repo" --workdir /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color
 
   # Build the image once, then prove it works: both services healthy, auth
   # enforced, path guards active, no tokens in process command lines, weak
@@ -30,10 +66,13 @@ jobs:
   smoke:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       COMPOSE_FILE: docker-compose.yml:.github/ci/compose.smoke.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Write CI .env (dummy upstreams, random tokens)
         run: |
           {
@@ -68,7 +107,7 @@ jobs:
         run: docker compose down --volumes
 
   docker:
-    needs: [test, smoke]
+    needs: [test, lint-workflows, smoke]
     # Build and push on every push to main (latest + sha) and on version tags.
     # QEMU cannot run Node 26's arm64 binary (SIGILL in npm ci), so each
     # platform builds on a native runner and the merge job assembles the
@@ -86,12 +125,15 @@ jobs:
           - os: ubuntu-24.04-arm
             platform: linux/arm64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Prepare platform pair (artifact names cannot contain slashes)
-        run: |
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -138,6 +180,7 @@ jobs:
       contents: read
       packages: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -161,14 +204,17 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
       - name: Create manifest list and push
         working-directory: ${{ runner.temp }}/digests
+        # Values via env, not ${{ }} inside the script: no template injection.
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          image="ghcr.io/${{ github.repository }}"
           tag_args=()
           while IFS= read -r tag; do
             [ -n "$tag" ] && tag_args+=(-t "$tag")
-          done <<< "${{ steps.meta.outputs.tags }}"
+          done <<< "$TAGS"
           digest_args=()
           for digest_file in *; do
-            digest_args+=("$image@sha256:$digest_file")
+            digest_args+=("$IMAGE@sha256:$digest_file")
           done
           docker buildx imagetools create "${tag_args[@]}" "${digest_args[@]}"
