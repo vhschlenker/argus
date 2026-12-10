@@ -21,7 +21,7 @@ Open WebUI (Docker on TrueNAS)
 | Pangolin writes | Impossible by construction: the only upstream call is `fetch(..., { method: "GET" })`. There is no code path that can issue a write. |
 | Pangolin upstream auth | Organization API key restricted to read-only operations (set in the Pangolin dashboard). |
 | Pangolin secret leaks | Three independent layers: (1) an **allowlist** generated from the vendored spec admits only documented GET endpoints, so endpoints added by a newer Pangolin are refused until reviewed; (2) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (3) a **central redaction layer** rewrites secret-indicating keys, header values in `{name, value}` lists, auth-scheme credentials (`Bearer …`, `Basic …`), URL userinfo and secret query parameters, and high-entropy tokens to `***REDACTED***` in every response — including inside JSON-encoded string fields and upstream error text. |
-| TrueNAS writes | Enforced at the source: the `audit-ro` user has the **READONLY_ADMIN** role, which only permits `*.query` / `*.get_instance`. The API key is user-linked and sent over HTTPS only (TrueNAS revokes keys sent over plain HTTP). |
+| TrueNAS writes | Enforced at the source: the `audit-ro` user has the **READONLY_ADMIN** role, which only permits `*.query` / `*.get_instance`. The API key is user-linked and sent over HTTPS only (TrueNAS revokes keys sent over plain HTTP). Additionally the generated truenas-mcp config sets `readOnly` and offers only a reviewed list of 66 read tools (no app/VM logs or consoles: raw text that could carry credentials). |
 | Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one, or with a token shorter than 32 characters or still set to an example `__PLACEHOLDER__`. supergateway cannot enforce that, so `verify-env.mjs` checks both tokens on the `.env` path; on the Custom App path, replacing the placeholder is manual. The TrueNAS gateway gets its token via `SUPERGATEWAY_API_KEY` (environment), never the command line, so it does not show up in `ps` on the host. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
 | Audit trail | All calls are logged as JSON lines (pangolin-audit: request log; truenas-mcp: supergateway `--logFormat json`) via `docker logs`. |
@@ -68,11 +68,12 @@ Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pi
 
 1. Create user `audit-ro` (Credentials → Local Users), assign the **Read-Only Administrator** role.
 2. Create a **user-linked API key** (My API Keys, set an expiry). Note: 25.10's only API is JSON-RPC 2.0 over WebSocket (`wss://<host>/api/current`).
-3. For self-signed TLS, grab the SHA-256 fingerprint:
+3. For self-signed TLS (TrueNAS's default certificate), grab the SHA-256 fingerprint on a trusted network and set it as `TRUENAS_TLS_FINGERPRINT`; without it the connection is refused:
    ```sh
    openssl s_client -connect <host>:443 </dev/null 2>/dev/null \
      | openssl x509 -noout -fingerprint -sha256
    ```
+   `@truenas/mcp` is configured by a JSON file; the truenas-mcp container generates it at start from `TRUENAS_URL`, `TRUENAS_USERNAME` (default `audit-ro`), `TRUENAS_TLS_FINGERPRINT` and `TRUENAS_API_KEY` (referenced by name, so the file holds no key).
 
 **Open WebUI**
 
@@ -173,5 +174,4 @@ CI (`.github/workflows/ci.yml`) runs tests, typecheck, `npm audit` and `npm audi
 ## Caveats
 
 - `@truenas/mcp` is early alpha; keep it pinned. Mutating tools are plan/confirm + elicitation gated upstream; through Open WebUI, elicitation forwarding is unverified — if mutating tools are refused, that is intended (RBAC blocks writes anyway).
-- TrueNAS responses pass through the official MCP without an additional redaction layer (RBAC limits them to `*.query`/`*.get_instance`); treat its output accordingly when auditing.
-- **Known broken:** `@truenas/mcp` 0.1.8 reads its systems from a JSON config file (`~/.config/truenas-mcp/config.json` or `TRUENAS_MCP_CONFIG`), not from `TRUENAS_URL`/`TRUENAS_API_KEY`. Until the compose setup provides that file, the truenas-mcp gateway starts and authenticates but every tool call fails. TLS pinning is supported there via `tlsFingerprint`.
+- TrueNAS responses pass through the official MCP without an additional redaction layer (RBAC limits them to `*.query`/`*.get_instance`). Its tools name the fields they return and say which secrets they withhold; the three that pass raw text through (app/VM logs, VM console) are not offered. `app_config` withholds only values an app's form marks private, so include it in the spot-check.
