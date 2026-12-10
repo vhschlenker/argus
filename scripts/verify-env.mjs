@@ -92,6 +92,20 @@ if (values.get("TRUENAS_URL")?.startsWith("http://")) {
   );
   errors++;
 }
+// Same rule as weakTokenReason in src/config.ts. pangolin-audit enforces it
+// at startup; supergateway cannot, so this is the only check for
+// TRUENAS_AUDIT_TOKEN on the .env path.
+for (const name of ["AUDIT_TOKEN", "TRUENAS_AUDIT_TOKEN"]) {
+  const token = values.get(name);
+  if (!token) continue;
+  if (/^__.*__$/.test(token)) {
+    console.error(`WEAK: ${name} is still a __PLACEHOLDER__ from the example file`);
+    errors++;
+  } else if (token.length < 32) {
+    console.error(`WEAK: ${name} is shorter than 32 characters (generate one with: openssl rand -hex 32)`);
+    errors++;
+  }
+}
 if (
   values.get("AUDIT_TOKEN") &&
   values.get("TRUENAS_AUDIT_TOKEN") &&

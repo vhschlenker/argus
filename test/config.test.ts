@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadConfig } from "../src/config.js";
+import { loadConfig, weakTokenReason } from "../src/config.js";
 
 function setRequiredEnv(): void {
   process.env.PANGOLIN_API_URL = "https://api.example.com";
   process.env.PANGOLIN_API_KEY = "org-key";
-  process.env.AUDIT_TOKEN = "audit-token";
+  process.env.AUDIT_TOKEN = "a".repeat(64);
 }
 
 afterEach(() => {
@@ -94,5 +94,40 @@ describe("loadConfig", () => {
     loadConfig();
     const { isBlockedPath } = await import("../src/blocklist.js");
     expect(isBlockedPath("/org/1/idp")).toBe(true);
+  });
+
+  it("refuses to start with the example placeholder token", () => {
+    setRequiredEnv();
+    process.env.AUDIT_TOKEN = "__GENERATE_WITH_openssl_rand_hex_32__";
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => {
+        throw new Error("process.exit called");
+      });
+    expect(() => loadConfig()).toThrow("process.exit called");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("refuses to start with a short token", () => {
+    setRequiredEnv();
+    process.env.AUDIT_TOKEN = "audit-token";
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => {
+        throw new Error("process.exit called");
+      });
+    expect(() => loadConfig()).toThrow("process.exit called");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("weakTokenReason", () => {
+  it("accepts an openssl rand -hex 32 token", () => {
+    expect(weakTokenReason("3f".repeat(32))).toBeUndefined();
+  });
+
+  it("flags placeholders and short tokens", () => {
+    expect(weakTokenReason("__GENERATE_WITH_openssl_rand_hex_32__")).toMatch(/PLACEHOLDER/);
+    expect(weakTokenReason("x".repeat(31))).toMatch(/shorter than 32/);
   });
 });

@@ -1,6 +1,9 @@
 # Ready-to-paste variant for TrueNAS 25.10: Apps -> Discover -> Custom App ->
 # Install via YAML. The UI does NOT support ${VAR} interpolation, so replace
 # every __PLACEHOLDER__ below with the real value before installing.
+# The placeholder tokens are public (this file is in the repo): pangolin-audit
+# refuses to start with one, but supergateway (truenas-mcp) would accept it,
+# so replacing SUPERGATEWAY_API_KEY is on you.
 #
 # Differences from docker-compose.yml (which is for the SSH + .env path):
 #   - no build: section, image is pulled from GHCR (CI must have built it)
