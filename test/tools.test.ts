@@ -79,3 +79,73 @@ describe("roles and users filters", () => {
     expect(url.searchParams.get("idp_id")).toBe("internal");
   });
 });
+
+describe("audit tools", () => {
+  it("registers the expected tool set", () => {
+    expect([...collectTools().keys()].sort()).toEqual([
+      "pangolin_get_access_logs",
+      "pangolin_get_action_logs",
+      "pangolin_get_resource_whitelist",
+      "pangolin_get_ssh_session_commands",
+      "pangolin_get_ssh_sessions",
+      "pangolin_list_clients",
+      "pangolin_list_domains",
+      "pangolin_list_orgs",
+      "pangolin_list_resource_policies",
+      "pangolin_list_resources",
+      "pangolin_list_roles",
+      "pangolin_list_rules",
+      "pangolin_list_sites",
+      "pangolin_list_user_devices",
+      "pangolin_list_users",
+      "pangolin_read",
+    ]);
+  });
+
+  // Every dedicated tool must call an allowlisted, non-blocked path (a
+  // refused path would surface as isError in call()).
+  it.each([
+    ["pangolin_list_orgs", {}, "/v1/orgs"],
+    ["pangolin_list_sites", { orgId: "home" }, "/v1/org/home/sites"],
+    ["pangolin_list_resources", { orgId: "home" }, "/v1/org/home/resources"],
+    ["pangolin_list_rules", { resourceId: 12 }, "/v1/resource/12/rules"],
+    ["pangolin_list_roles", { orgId: "home" }, "/v1/org/home/roles"],
+    ["pangolin_list_users", { orgId: "home" }, "/v1/org/home/users"],
+    ["pangolin_list_domains", { orgId: "home" }, "/v1/org/home/domains"],
+    ["pangolin_get_access_logs", { orgId: "home" }, "/v1/org/home/logs/access"],
+    ["pangolin_get_action_logs", { orgId: "home" }, "/v1/org/home/logs/action"],
+    ["pangolin_get_ssh_sessions", { orgId: "home" }, "/v1/org/home/logs/ssh"],
+    ["pangolin_get_ssh_session_commands", { orgId: "home", sshSessionLogId: 42 }, "/v1/org/home/logs/ssh/42/commands"],
+    ["pangolin_list_clients", { orgId: "home" }, "/v1/org/home/clients"],
+    ["pangolin_list_user_devices", { orgId: "home" }, "/v1/org/home/user-devices"],
+    ["pangolin_list_resource_policies", { orgId: "home" }, "/v1/org/home/resource-policies"],
+    ["pangolin_get_resource_whitelist", { resourceId: 12 }, "/v1/resource/12/whitelist"],
+  ] as const)("%s calls %s", async (name, args, path) => {
+    const url = await call(name, { ...args });
+    expect(url.pathname).toBe(path);
+  });
+
+  it("forwards filters as query parameters", async () => {
+    const url = await call("pangolin_get_ssh_sessions", {
+      orgId: "home",
+      transport: "browser",
+      username: "vhs",
+      timeStart: "2026-12-01T00:00:00Z",
+    });
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      transport: "browser",
+      username: "vhs",
+      timeStart: "2026-12-01T00:00:00Z",
+    });
+    const devices = await call("pangolin_list_user_devices", { orgId: "home", status: "pending,denied" });
+    expect(devices.searchParams.get("status")).toBe("pending,denied");
+  });
+
+  it("encodes orgId so it cannot inject path segments", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await collectTools().get("pangolin_list_clients")!({ orgId: "home/../api-keys" });
+    expect(result.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
