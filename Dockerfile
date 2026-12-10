@@ -10,6 +10,17 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+# Runtime hardening (Trivy, CI smoke job):
+# - Debian security fixes newer than the base image's last rebuild are
+#   applied here instead of waiting for the next node image.
+# - npm, npx and corepack are removed: both services run `node` directly
+#   (no npx since the pinned .bin launch), and npm's bundled dependencies
+#   (e.g. node-tar) were the bulk of the image's HIGH CVEs.
+RUN apt-get update \
+  && apt-get -y upgrade --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules

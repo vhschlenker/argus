@@ -104,6 +104,13 @@ for svc in pangolin-audit truenas-mcp; do
   ok "$svc: uid $uid, no token in any process command line"
 done
 
+echo "--- runtime image has no package managers"
+# Removed in the Dockerfile: unused at runtime, and npm's bundled
+# dependencies carried most of the image's CVEs.
+found=$(docker compose exec -T pangolin-audit sh -c 'for b in npm npx corepack yarn; do command -v "$b"; done; ls -d /usr/local/lib/node_modules/npm 2>/dev/null; true')
+[ -z "$found" ] || fail "package manager present in the runtime image: $found"
+ok "no npm/npx/corepack/yarn"
+
 echo "--- pinned versions in the image"
 truenas_version=$(docker compose exec -T truenas-mcp node -p 'require("/app/node_modules/@truenas/mcp/package.json").version')
 [ "$truenas_version" = "0.1.8" ] || fail "@truenas/mcp is $truenas_version, expected the pinned 0.1.8"
