@@ -26,8 +26,8 @@ services:
     networks: [openwebui]
 
   # Official TrueNAS MCP (pinned) behind supergateway, stdio -> Streamable HTTP.
-  # No first-party code; read-only is enforced by the audit-ro user's
-  # READONLY_ADMIN role on the TrueNAS side.
+  # Read-only is enforced by the audit-ro user's READONLY_ADMIN role on the
+  # TrueNAS side, and again by the generated config (readOnly + tool list).
   truenas-mcp:
     image: ghcr.io/vhschlenker/argus:latest
     build: ./
@@ -36,7 +36,11 @@ services:
     command:
       # Run the pinned binaries baked into the image; npx could silently
       # fetch a different @truenas/mcp version from npm at container start.
-      - /app/node_modules/.bin/supergateway
+      # First write the truenas-mcp config file from the environment
+      # (read-only, reviewed tool allowlist, API key referenced by variable
+      # name only), then replace the shell with supergateway.
+      - node /app/dist/truenas-config.js &&
+        exec /app/node_modules/.bin/supergateway
         --stdio "/app/node_modules/.bin/truenas-mcp"
         --outputTransport streamableHttp
         --streamableHttpPath /mcp
@@ -48,16 +52,21 @@ services:
       # if ever sent over plain HTTP, so use https).
       TRUENAS_URL: ${TRUENAS_URL:?set TRUENAS_URL in .env}
       # API key of the dedicated audit-ro user (READONLY_ADMIN), user-linked.
+      # truenas-mcp reads it from here; the config file only names it.
       TRUENAS_API_KEY: ${TRUENAS_API_KEY:?set TRUENAS_API_KEY in .env}
+      # TrueNAS user the API key belongs to.
+      TRUENAS_USERNAME: ${TRUENAS_USERNAME:-audit-ro}
+      # SHA-256 fingerprint of the NAS's TLS certificate; required unless the
+      # certificate is CA-signed (TrueNAS's default one is self-signed).
+      TRUENAS_TLS_FINGERPRINT: ${TRUENAS_TLS_FINGERPRINT:-}
+      # Where the generated config file goes (no secrets in it).
+      TRUENAS_MCP_CONFIG: /tmp/truenas-mcp/config.json
       # Bearer token Open WebUI must present to this gateway. Passed via
       # supergateway's env twin of --apiKey so it never appears in the process
       # command line (visible to every user via `ps` on the host). supergateway
       # refuses to start if it is set but empty; unset would mean NO auth,
       # which the :? guard prevents.
       SUPERGATEWAY_API_KEY: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
-      # For extra @truenas/mcp options (e.g. TLS fingerprint pinning, check
-      # `/app/node_modules/.bin/truenas-mcp --help` in the container), add the environment variables it
-      # expects directly below this line.
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s

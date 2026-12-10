@@ -92,6 +92,17 @@ if (values.get("TRUENAS_URL")?.startsWith("http://")) {
   );
   errors++;
 }
+// Same format rule as src/truenas-config.ts, which refuses to start on it.
+const fingerprint = values.get("TRUENAS_TLS_FINGERPRINT") ?? "";
+if (fingerprint === "") {
+  console.log(
+    "note: TRUENAS_TLS_FINGERPRINT is empty: fine for a CA-signed NAS certificate, but TrueNAS's default certificate is self-signed and will be refused (see .env.example for how to read the fingerprint)",
+  );
+} else if (!/^([0-9a-f]{2}:?){31}[0-9a-f]{2}$/i.test(fingerprint)) {
+  console.error("INVALID: TRUENAS_TLS_FINGERPRINT must be a SHA-256 fingerprint: 64 hex digits, colons optional");
+  errors++;
+}
+
 // Same rule as weakTokenReason in src/config.ts. pangolin-audit enforces it
 // at startup; supergateway cannot, so this is the only check for
 // TRUENAS_AUDIT_TOKEN on the .env path.

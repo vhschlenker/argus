@@ -40,7 +40,11 @@ services:
     command:
       # Run the pinned binaries baked into the image; npx could silently
       # fetch a different @truenas/mcp version from npm at container start.
-      - /app/node_modules/.bin/supergateway
+      # First write the truenas-mcp config file from the environment
+      # (read-only, reviewed tool allowlist, API key referenced by variable
+      # name only), then replace the shell with supergateway.
+      - node /app/dist/truenas-config.js &&
+        exec /app/node_modules/.bin/supergateway
         --stdio "/app/node_modules/.bin/truenas-mcp"
         --outputTransport streamableHttp
         --streamableHttpPath /mcp
@@ -51,6 +55,11 @@ services:
       # The NAS itself, as reachable from the container (LAN IP or DNS name).
       TRUENAS_URL: https://__TRUENAS_HOST__
       TRUENAS_API_KEY: __AUDIT_RO_USER_LINKED_API_KEY__
+      TRUENAS_USERNAME: audit-ro
+      # SHA-256 fingerprint of the NAS's TLS certificate (see README); leave
+      # empty only if the certificate is CA-signed.
+      TRUENAS_TLS_FINGERPRINT: "__TLS_SHA256_FINGERPRINT__"
+      TRUENAS_MCP_CONFIG: /tmp/truenas-mcp/config.json
       # Bearer token Open WebUI must present (supergateway's env twin of
       # --apiKey, kept out of the process command line). Never leave it unset:
       # without it the gateway runs unauthenticated.
