@@ -22,6 +22,16 @@ describe("generated allowlist", () => {
     expect(ALLOWED_GET_PATHS).not.toContain("/openapi.json");
     expect(ALLOWED_GET_PATHS).not.toContain("/");
   });
+
+  it("excludes non-JSON endpoints such as the CSV log exports", () => {
+    expect(ALLOWED_GET_PATHS.filter((p) => p.endsWith("/export"))).toEqual([]);
+    expect(isAllowedPath("/org/home/logs/access/export")).toBe(false);
+    expect(isAllowedPath("/org/home/logs/access")).toBe(true);
+  });
+
+  it("keeps endpoints whose spec declares no response body", () => {
+    expect(ALLOWED_GET_PATHS).toContain("/ai-provider/{providerId}");
+  });
 });
 
 describe("isAllowedPath", () => {

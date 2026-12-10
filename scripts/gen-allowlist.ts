@@ -4,7 +4,8 @@
  *   npm run gen:allowlist
  *
  * The allowlist is every documented GET path, minus the secret blocklist
- * defaults and the spec/root endpoints. Run after regenerating
+ * defaults, the spec/root endpoints, and endpoints that only return non-JSON
+ * (e.g. the text/csv log exports, which the client rejects anyway). Run after regenerating
  * specs/pangolin-openapi.json and REVIEW THE DIFF of the generated file:
  * every added line is a new endpoint the LLM can read. Block anything
  * secret-bearing in src/blocklist.ts before committing.
@@ -20,13 +21,29 @@ export const OUT_PATH = fileURLToPath(new URL("src/allowlist.generated.ts", ROOT
 // Not audit data: API root and the spec itself (750 KB of schema).
 const EXCLUDED = new Set(["/", "/openapi.json", "/openapi.yaml"]);
 
+interface GetOperation {
+  responses?: Record<string, { content?: Record<string, unknown> }>;
+}
+
 interface Spec {
-  paths: Record<string, { get?: unknown }>;
+  paths: Record<string, { get?: GetOperation }>;
+}
+
+// True when the spec declares a 200 body and none of it is JSON. Endpoints
+// with no declared body (several AI endpoints) are kept.
+function returnsOnlyNonJson(op: GetOperation): boolean {
+  const content = op.responses?.["200"]?.content;
+  if (!content) return false;
+  const types = Object.keys(content);
+  return types.length > 0 && !types.some((t) => t.includes("json"));
 }
 
 export function allowedPaths(spec: Spec): string[] {
   return Object.entries(spec.paths)
-    .filter(([path, ops]) => ops.get !== undefined && !EXCLUDED.has(path))
+    .filter(
+      ([path, ops]) =>
+        ops.get !== undefined && !EXCLUDED.has(path) && !returnsOnlyNonJson(ops.get),
+    )
     .map(([path]) => path)
     .filter((path) => {
       // Match templates the way runtime paths are matched: {param} as a
