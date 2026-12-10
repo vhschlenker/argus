@@ -31,7 +31,7 @@ Verified in a previous session: unit tests, typecheck, build, live MCP handshake
 
 Verified in the session of 2026-12-10: redaction/blocklist hardening (41 tests), the healthcheck probe one-liner against a local server, and a CI run (commit 9850e27) where the arm64 image built successfully on the native runner — that run failed only at the digest artifact upload (`sha256:` colon in the file name), fixed in 3cbe1b4.
 
-NOT verified anywhere yet: a fully green CI run including the multi-arch manifest merge (re-run after pushing the digest fix), the healthchecks inside real containers (supergateway's `/healthz` on 8000, the Dockerfile `HEALTHCHECK`), running supergateway/truenas-mcp via `/app/node_modules/.bin/*` in the image, `@truenas/mcp` runtime behavior incl. its TLS options, supergateway's `--apiKey` flag live, TrueNAS Custom App UI honoring `external: true` networks. The README's post-deploy checklist covers the on-box steps.
+NOT verified anywhere yet: a fully green CI run including the multi-arch manifest merge (re-run after pushing the digest fix), the healthchecks inside real containers (supergateway's `/healthz` on 8000, the Dockerfile `HEALTHCHECK`), running supergateway/truenas-mcp via `/app/node_modules/.bin/*` in the image, `@truenas/mcp` runtime behavior incl. its TLS options, supergateway reading its key from `SUPERGATEWAY_API_KEY` live (code-read in 4.4.0, not run), TrueNAS Custom App UI honoring `external: true` networks. The README's post-deploy checklist covers the on-box steps.
 
 Dev machine has no `gh` CLI and no Docker: repo creation on GitHub is manual (user), image builds happen only in CI.
 

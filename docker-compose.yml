@@ -42,7 +42,6 @@ services:
         --streamableHttpPath /mcp
         --port 8000
         --healthEndpoint /healthz
-        --apiKey "$$TRUENAS_AUDIT_TOKEN"
         --logFormat json
     environment:
       # TrueNAS host, e.g. https://truenas.example.com (API keys are revoked
@@ -50,8 +49,12 @@ services:
       TRUENAS_URL: ${TRUENAS_URL:?set TRUENAS_URL in .env}
       # API key of the dedicated audit-ro user (READONLY_ADMIN), user-linked.
       TRUENAS_API_KEY: ${TRUENAS_API_KEY:?set TRUENAS_API_KEY in .env}
-      # Bearer token Open WebUI must present to this gateway.
-      TRUENAS_AUDIT_TOKEN: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
+      # Bearer token Open WebUI must present to this gateway. Passed via
+      # supergateway's env twin of --apiKey so it never appears in the process
+      # command line (visible to every user via `ps` on the host). supergateway
+      # refuses to start if it is set but empty; unset would mean NO auth,
+      # which the :? guard prevents.
+      SUPERGATEWAY_API_KEY: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
       # For extra @truenas/mcp options (e.g. TLS fingerprint pinning, check
       # `/app/node_modules/.bin/truenas-mcp --help` in the container), add the environment variables it
       # expects directly below this line.

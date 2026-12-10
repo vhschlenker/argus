@@ -43,13 +43,15 @@ services:
         --streamableHttpPath /mcp
         --port 8000
         --healthEndpoint /healthz
-        --apiKey "$$TRUENAS_AUDIT_TOKEN"
         --logFormat json
     environment:
       # The NAS itself, as reachable from the container (LAN IP or DNS name).
       TRUENAS_URL: https://__TRUENAS_HOST__
       TRUENAS_API_KEY: __AUDIT_RO_USER_LINKED_API_KEY__
-      TRUENAS_AUDIT_TOKEN: __GENERATE_WITH_openssl_rand_hex_32__
+      # Bearer token Open WebUI must present (supergateway's env twin of
+      # --apiKey, kept out of the process command line). Never leave it unset:
+      # without it the gateway runs unauthenticated.
+      SUPERGATEWAY_API_KEY: __GENERATE_WITH_openssl_rand_hex_32__
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
