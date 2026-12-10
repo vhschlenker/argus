@@ -1,7 +1,7 @@
 import { loadBlocklist } from "./blocklist.js";
 
 export interface ArgusConfig {
-  /** Base URL of the Pangolin Integration API, scheme://host[:port], no path. */
+  /** Base URL of the Pangolin Integration API, scheme://host[:port], no path (the client adds /v1). */
   pangolinApiUrl: string;
   /** Organization API key with read-only permissions. Required. */
   pangolinApiKey: string;
@@ -42,7 +42,7 @@ export function loadConfig(): ArgusConfig {
   // path prefix in the base URL — reject that misconfiguration up front.
   if (parsed.pathname !== "/") {
     console.error(
-      `argus: refusing to start, PANGOLIN_API_URL must not include a path (got '${parsed.pathname}'); only scheme://host[:port] is supported.`,
+      `argus: refusing to start, PANGOLIN_API_URL must not include a path (got '${parsed.pathname}'); only scheme://host[:port] is supported, the /v1 prefix is added automatically.`,
     );
     process.exit(1);
   }

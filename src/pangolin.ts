@@ -11,6 +11,13 @@ export class PangolinClientError extends Error {
   }
 }
 
+/**
+ * Mount point of the Pangolin Integration API (the vendored spec's
+ * `servers[0].url`). Spec paths, tool paths and the allowlist are all
+ * relative to it; PANGOLIN_API_URL is scheme://host[:port] only.
+ */
+export const API_PREFIX = "/v1";
+
 export type QueryValue = string | number | boolean | undefined;
 
 // No '%': percent-encoding could hide a blocked path from the blocklist
@@ -76,7 +83,7 @@ export async function pangolinGet(
   timeoutMs = 15_000,
 ): Promise<unknown> {
   const validated = validatePath(path);
-  const url = buildUrl(baseUrl, validated, query);
+  const url = buildUrl(baseUrl, API_PREFIX + validated, query);
 
   let response: Response;
   try {

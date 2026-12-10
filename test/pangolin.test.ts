@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  API_PREFIX,
   buildUrl,
   pangolinGet,
   PangolinClientError,
   validatePath,
 } from "../src/pangolin.js";
 import { REDACTED } from "../src/redaction.js";
+import spec from "../specs/pangolin-openapi.json" with { type: "json" };
 
 describe("validatePath", () => {
   it("rejects relative paths, traversal and bad characters", () => {
@@ -35,6 +37,12 @@ describe("validatePath", () => {
   it("accepts valid read-only paths", () => {
     expect(validatePath("/orgs")).toBe("/orgs");
     expect(validatePath("/org/1/sites")).toBe("/org/1/sites");
+  });
+});
+
+describe("API_PREFIX", () => {
+  it("matches the vendored spec's server URL", () => {
+    expect(spec.servers[0]!.url).toBe(API_PREFIX);
   });
 });
 
@@ -71,7 +79,7 @@ describe("pangolinGet", () => {
     expect(result.data.sites[0]!.newtSecret).toBe(REDACTED);
     expect(result.data.sites[0]!.name).toBe("vps-1");
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://api.example.com/org/1/sites",
+      "https://api.example.com/v1/org/1/sites",
       expect.objectContaining({ method: "GET" }),
     );
   });
