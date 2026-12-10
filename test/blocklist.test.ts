@@ -18,6 +18,13 @@ describe("blocklist", () => {
     expect(isBlockedPath("/org/1/virtual-api-keys?limit=10")).toBe(true);
   });
 
+  it("blocks regardless of case and repeated slashes", () => {
+    expect(isBlockedPath("/org/1/API-KEYS")).toBe(true);
+    expect(isBlockedPath("/org/1/Pick-Site-Defaults")).toBe(true);
+    expect(isBlockedPath("/org/1//site-provisioning-keys")).toBe(true);
+    expect(isBlockedPath("//resource/3/Access-Tokens/")).toBe(true);
+  });
+
   it("allows the audit-relevant read-only endpoints", () => {
     expect(isBlockedPath("/orgs")).toBe(false);
     expect(isBlockedPath("/org/1/sites")).toBe(false);
@@ -41,5 +48,9 @@ describe("normalizePath", () => {
     expect(normalizePath("/org/1/sites/")).toBe("/org/1/sites");
     expect(normalizePath("/orgs")).toBe("/orgs");
     expect(normalizePath("/")).toBe("/");
+  });
+
+  it("lowercases and collapses repeated slashes", () => {
+    expect(normalizePath("/Org//1/Sites/")).toBe("/org/1/sites");
   });
 });

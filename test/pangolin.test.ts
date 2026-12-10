@@ -25,6 +25,13 @@ describe("validatePath", () => {
     }
   });
 
+  it("rejects case and percent-encoding variants of blocked paths", () => {
+    expect(() => validatePath("/org/o/API-KEYS")).toThrow(PangolinClientError);
+    expect(() => validatePath("/org/o/Pick-Site-Defaults")).toThrow(PangolinClientError);
+    expect(() => validatePath("/org/o/api%2Dkeys")).toThrow(PangolinClientError);
+    expect(() => validatePath("/org/o%2F..%2Fapi-keys")).toThrow(PangolinClientError);
+  });
+
   it("accepts valid read-only paths", () => {
     expect(validatePath("/orgs")).toBe("/orgs");
     expect(validatePath("/org/1/sites")).toBe("/org/1/sites");

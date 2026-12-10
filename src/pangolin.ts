@@ -13,7 +13,9 @@ export class PangolinClientError extends Error {
 
 export type QueryValue = string | number | boolean | undefined;
 
-const PATH_CHARSET = /^\/[A-Za-z0-9\-_/.%]*$/;
+// No '%': percent-encoding could hide a blocked path from the blocklist
+// (e.g. /api%2Dkeys) while the upstream router decodes it.
+const PATH_CHARSET = /^\/[A-Za-z0-9\-_/.]*$/;
 
 /**
  * Validate a caller-supplied API path before it is used in a request.
