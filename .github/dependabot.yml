@@ -1,0 +1,37 @@
+# Keeps SHA-pinned actions, npm dependencies and the digest-pinned base image
+# current. Cooldowns hold back releases younger than N days, so a compromised
+# or broken release has time to be noticed and yanked before it lands here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      # Everything except @truenas/mcp (0.x alpha, pinned exactly, every
+      # release potentially breaking): it always gets its own PR so the
+      # upgrade stays a deliberate, changelog-read decision.
+      npm-minor-patch:
+        update-types: [minor, patch]
+        exclude-patterns: ["@truenas/mcp"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # Base image digest bumps are mostly OS security rebuilds: short cooldown.
+    cooldown:
+      default-days: 3
