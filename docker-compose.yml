@@ -39,6 +39,10 @@ services:
       # First write the truenas-mcp config file from the environment
       # (read-only, reviewed tool allowlist, API key referenced by variable
       # name only), then replace the shell with supergateway.
+      # --stateful: one truenas-mcp child (one NAS login) per MCP session
+      # instead of per HTTP request. Open WebUI opens a session per chat turn
+      # and DELETEs it at the end; --sessionTimeout reaps orphans after 10 min
+      # idle.
       - node /app/dist/truenas-config.js &&
         exec /app/node_modules/.bin/supergateway
         --stdio "/app/node_modules/.bin/truenas-mcp"
@@ -46,6 +50,8 @@ services:
         --streamableHttpPath /mcp
         --port 8000
         --healthEndpoint /healthz
+        --stateful
+        --sessionTimeout 600000
         --logFormat json
     environment:
       # TrueNAS host, e.g. https://truenas.example.com (API keys are revoked

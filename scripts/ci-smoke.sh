@@ -17,23 +17,24 @@ INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# status URL [TOKEN] [BODY] -> HTTP status; response body in /tmp/ci-smoke.out
+# status URL [TOKEN] [BODY] -> HTTP status; response body in /tmp/ci-smoke.out,
+# headers in /tmp/ci-smoke.hdr. Sends Mcp-Session-Id when SESSION_ID is set.
+SESSION_ID=
 status() {
   url=$1
   token=${2:-}
   body=${3:-$INIT}
-  if [ -n "$token" ]; then
-    curl -sS -m 20 -o /tmp/ci-smoke.out -w '%{http_code}' \
-      -H "Authorization: Bearer $token" \
-      -H "Content-Type: application/json" \
-      -H "Accept: application/json, text/event-stream" \
-      -d "$body" "$url"
-  else
-    curl -sS -m 20 -o /tmp/ci-smoke.out -w '%{http_code}' \
-      -H "Content-Type: application/json" \
-      -H "Accept: application/json, text/event-stream" \
-      -d "$body" "$url"
-  fi
+  set -- -sS -m 20 -o /tmp/ci-smoke.out -D /tmp/ci-smoke.hdr -w '%{http_code}' \
+    -H "Content-Type: application/json" \
+    -H "Accept: application/json, text/event-stream"
+  if [ -n "$token" ]; then set -- "$@" -H "Authorization: Bearer $token"; fi
+  if [ -n "$SESSION_ID" ]; then set -- "$@" -H "Mcp-Session-Id: $SESSION_ID"; fi
+  curl "$@" -d "$body" "$url"
+}
+
+# Mcp-Session-Id of the last response (header names are case-insensitive).
+session_header() {
+  tr -d '\r' < /tmp/ci-smoke.hdr | awk -F': ' 'tolower($1) == "mcp-session-id" { print $2 }'
 }
 
 tool_call() {
@@ -68,16 +69,21 @@ echo "--- truenas-mcp (supergateway) auth via SUPERGATEWAY_API_KEY"
 [ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN")" = "200" ] || fail "truenas-mcp rejected the right token"
 ok "401 without / with wrong token, 200 with the right one"
 
-echo "--- truenas-mcp serves the generated read-only config"
+echo "--- truenas-mcp: stateful session serving the generated read-only config"
 # The child runs against a dummy host (*.invalid): it starts, serves no
 # system, and still answers initialize and tools/list. supergateway frames
-# replies as SSE (data: lines).
+# replies as SSE (data: lines). With --stateful, initialize opens a session
+# (one child for its lifetime) and every later request must carry its id.
 mcp_json() { sed -n 's/^data: //p' /tmp/ci-smoke.out; }
 [ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN")" = "200" ] || fail "truenas-mcp initialize HTTP"
 mcp_json | grep -q '"name":"truenas-mcp"' || fail "truenas-mcp did not answer initialize: $(cat /tmp/ci-smoke.out)"
-ok "initialize answered by truenas-mcp (config file found and accepted)"
+SESSION_ID=$(session_header)
+[ -n "$SESSION_ID" ] || fail "initialize returned no Mcp-Session-Id: is supergateway running with --stateful?"
+ok "initialize answered by truenas-mcp in session ${SESSION_ID%%-*}… (config file found and accepted)"
+code=$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","method":"notifications/initialized"}')
+[ "$code" = "202" ] || [ "$code" = "200" ] || fail "notifications/initialized returned HTTP $code"
 [ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" = "200" ] ||
-  fail "truenas-mcp tools/list HTTP"
+  fail "truenas-mcp tools/list HTTP (in session)"
 tools=$(mcp_json | node -e '
   const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
   console.log(m.result.tools.map((t) => t.name).sort().join(" "));')
@@ -87,6 +93,17 @@ for denied in app_logs vm_logs vm_console_read snapshots_create vm_stop service_
   case " $tools " in *" $denied "*) fail "truenas-mcp offers $denied" ;; esac
 done
 ok "66 read-only tools; no log/console or mutating tools"
+session=$SESSION_ID; SESSION_ID=
+[ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","id":3,"method":"tools/list"}')" = "400" ] ||
+  fail "a request without Mcp-Session-Id was not refused: stateful mode is off"
+code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X DELETE \
+  -H "Authorization: Bearer $TRUENAS_AUDIT_TOKEN" -H "Mcp-Session-Id: $session" "$TRUENAS")
+[ "$code" = "200" ] || fail "DELETE of the session returned HTTP $code"
+SESSION_ID=$session
+[ "$(status "$TRUENAS" "$TRUENAS_AUDIT_TOKEN" '{"jsonrpc":"2.0","id":4,"method":"tools/list"}')" = "404" ] ||
+  fail "the deleted session still answers"
+SESSION_ID=
+ok "stateful: no session id -> 400, DELETE ends the session, deleted session -> 404"
 cfg_check=$(docker compose exec -T truenas-mcp node -p '
   const fs = require("fs"), p = process.env.TRUENAS_MCP_CONFIG;
   [(fs.statSync(p).mode & 0o777).toString(8), fs.readFileSync(p, "utf8").includes(process.env.TRUENAS_API_KEY)].join(" ")')
