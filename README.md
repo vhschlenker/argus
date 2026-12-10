@@ -22,7 +22,7 @@ Open WebUI (Docker on TrueNAS)
 | Pangolin upstream auth | Organization API key restricted to read-only operations (set in the Pangolin dashboard). |
 | Pangolin secret leaks | Three independent layers: (1) an **allowlist** generated from the vendored spec admits only documented GET endpoints, so endpoints added by a newer Pangolin are refused until reviewed; (2) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (3) a **central redaction layer** rewrites secret-indicating keys, header values in `{name, value}` lists, auth-scheme credentials (`Bearer …`, `Basic …`), URL userinfo and secret query parameters, and high-entropy tokens to `***REDACTED***` in every response — including inside JSON-encoded string fields and upstream error text. |
 | TrueNAS writes | Enforced at the source: the `audit-ro` user has the **READONLY_ADMIN** role, which only permits `*.query` / `*.get_instance`. The API key is user-linked and sent over HTTPS only (TrueNAS revokes keys sent over plain HTTP). |
-| Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one. The TrueNAS gateway gets its token via `SUPERGATEWAY_API_KEY` (environment), never the command line, so it does not show up in `ps` on the host. |
+| Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one, or with a token shorter than 32 characters or still set to an example `__PLACEHOLDER__`. supergateway cannot enforce that, so `verify-env.mjs` checks both tokens on the `.env` path; on the Custom App path, replacing the placeholder is manual. The TrueNAS gateway gets its token via `SUPERGATEWAY_API_KEY` (environment), never the command line, so it does not show up in `ps` on the host. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
 | Audit trail | All calls are logged as JSON lines (pangolin-audit: request log; truenas-mcp: supergateway `--logFormat json`) via `docker logs`. |
 | Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. On the TrueNAS side, supergateway's `--tools` flag can expose only a subset of the official MCP's tools (the rest are refused client-side); RBAC remains the real enforcement. |
@@ -41,6 +41,13 @@ Paths follow the vendored OpenAPI spec in `specs/pangolin-openapi.json`.
 | `pangolin_list_users` | `/org/{orgId}/users` |
 | `pangolin_list_domains` | `/org/{orgId}/domains` |
 | `pangolin_get_access_logs` | `/org/{orgId}/logs/access` |
+| `pangolin_get_action_logs` | `/org/{orgId}/logs/action` |
+| `pangolin_get_ssh_sessions` | `/org/{orgId}/logs/ssh` |
+| `pangolin_get_ssh_session_commands` | `/org/{orgId}/logs/ssh/{sshSessionLogId}/commands` |
+| `pangolin_list_clients` | `/org/{orgId}/clients` |
+| `pangolin_list_user_devices` | `/org/{orgId}/user-devices` |
+| `pangolin_list_resource_policies` | `/org/{orgId}/resource-policies` |
+| `pangolin_get_resource_whitelist` | `/resource/{resourceId}/whitelist` |
 | `pangolin_read` | any allowlisted, non-blocklisted GET path (generic escape hatch) |
 
 Allowed paths: the GET endpoints of `specs/pangolin-openapi.json` minus the blocklist, the spec/root endpoints and non-JSON endpoints (CSV log exports), generated into `src/allowlist.generated.ts` (paths are relative to the API's `/v1` mount point, which argus adds itself).
