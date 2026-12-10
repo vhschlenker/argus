@@ -1,5 +1,6 @@
 import type { ArgusConfig } from "./config.js";
 import { pangolinGet, PangolinClientError } from "./pangolin.js";
+import { redactString } from "./redaction.js";
 import { z } from "zod";
 
 /**
@@ -166,11 +167,11 @@ export function registerTools(
   );
 }
 
-function errorResult(error: unknown) {
+export function errorResult(error: unknown) {
   const message =
     error instanceof PangolinClientError
       ? error.message
-      : `internal error: ${String(error)}`;
+      : `internal error: ${redactString(String(error))}`;
   return {
     content: [{ type: "text" as const, text: message }],
     isError: true,
