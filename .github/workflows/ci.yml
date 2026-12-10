@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test:
@@ -32,6 +31,9 @@ jobs:
     # platform builds on a native runner and the merge job assembles the
     # multi-arch manifest from the pushed digests.
     if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +91,9 @@ jobs:
   merge:
     needs: docker
     if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
