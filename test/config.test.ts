@@ -1,132 +1,56 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isBlockedPath } from "../src/blocklist.js";
 import { loadConfig, weakTokenReason } from "../src/config.js";
 
-function setRequiredEnv(): void {
+const VARS = ["PANGOLIN_API_URL", "PANGOLIN_API_KEY", "AUDIT_TOKEN", "PORT", "PANGOLIN_BLOCKLIST_EXTRA"];
+
+beforeEach(() => {
   process.env.PANGOLIN_API_URL = "https://api.example.com";
   process.env.PANGOLIN_API_KEY = "org-key";
   process.env.AUDIT_TOKEN = "a".repeat(64);
-}
+});
 
 afterEach(() => {
-  delete process.env.PORT;
-  delete process.env.PANGOLIN_BLOCKLIST_EXTRA;
+  for (const name of VARS) delete process.env[name];
   vi.restoreAllMocks();
 });
 
 describe("loadConfig", () => {
-  it("loads a valid config with the default port", () => {
-    setRequiredEnv();
-    delete process.env.PORT;
-    const config = loadConfig();
-    expect(config.pangolinApiUrl).toBe("https://api.example.com");
-    expect(config.port).toBe(8001);
-  });
-
-  it("accepts a custom valid port", () => {
-    setRequiredEnv();
+  it("loads a valid config, default port 8001", () => {
+    expect(loadConfig()).toMatchObject({ pangolinApiUrl: "https://api.example.com", port: 8001 });
     process.env.PORT = "9000";
     expect(loadConfig().port).toBe(9000);
   });
 
-  it("refuses to start when a required variable is missing", () => {
-    setRequiredEnv();
-    delete process.env.PANGOLIN_API_KEY;
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
+  it.each([
+    ["a required variable is missing", { PANGOLIN_API_KEY: "" }],
+    ["the base URL has a path prefix", { PANGOLIN_API_URL: "https://api.example.com/pangolin" }],
+    ["the base URL is invalid", { PANGOLIN_API_URL: "not a url" }],
+    ["PORT is not a number", { PORT: "abc" }],
+    ["PORT is out of range", { PORT: "70000" }],
+    ["PANGOLIN_BLOCKLIST_EXTRA has an invalid regex", { PANGOLIN_BLOCKLIST_EXTRA: "/ok,/broken(" }],
+    ["AUDIT_TOKEN is the example placeholder", { AUDIT_TOKEN: "__GENERATE_WITH_openssl_rand_hex_32__" }],
+    ["AUDIT_TOKEN is short", { AUDIT_TOKEN: "audit-token" }],
+  ])("refuses to start when %s", (_why, env) => {
+    Object.assign(process.env, env);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("process.exit called");
+    });
     expect(() => loadConfig()).toThrow("process.exit called");
     expect(exit).toHaveBeenCalledWith(1);
   });
 
-  it("refuses to start with a path prefix in the base URL", () => {
-    setRequiredEnv();
-    process.env.PANGOLIN_API_URL = "https://api.example.com/pangolin";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  it("refuses to start with a non-numeric port", () => {
-    setRequiredEnv();
-    process.env.PORT = "abc";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  it("refuses to start with an out-of-range port", () => {
-    setRequiredEnv();
-    process.env.PORT = "70000";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  it("refuses to start with an invalid PANGOLIN_BLOCKLIST_EXTRA regex", () => {
-    setRequiredEnv();
-    process.env.PANGOLIN_BLOCKLIST_EXTRA = "/ok,/broken(";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  it("applies valid PANGOLIN_BLOCKLIST_EXTRA patterns at startup", async () => {
-    setRequiredEnv();
+  it("applies valid PANGOLIN_BLOCKLIST_EXTRA patterns at startup", () => {
     process.env.PANGOLIN_BLOCKLIST_EXTRA = "/idp(/|$)";
     loadConfig();
-    const { isBlockedPath } = await import("../src/blocklist.js");
     expect(isBlockedPath("/org/1/idp")).toBe(true);
-  });
-
-  it("refuses to start with the example placeholder token", () => {
-    setRequiredEnv();
-    process.env.AUDIT_TOKEN = "__GENERATE_WITH_openssl_rand_hex_32__";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  it("refuses to start with a short token", () => {
-    setRequiredEnv();
-    process.env.AUDIT_TOKEN = "audit-token";
-    const exit = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => {
-        throw new Error("process.exit called");
-      });
-    expect(() => loadConfig()).toThrow("process.exit called");
-    expect(exit).toHaveBeenCalledWith(1);
   });
 });
 
 describe("weakTokenReason", () => {
-  it("accepts an openssl rand -hex 32 token", () => {
+  it("accepts an openssl rand -hex 32 token and flags placeholders and short tokens", () => {
     expect(weakTokenReason("3f".repeat(32))).toBeUndefined();
-  });
-
-  it("flags placeholders and short tokens", () => {
     expect(weakTokenReason("__GENERATE_WITH_openssl_rand_hex_32__")).toMatch(/PLACEHOLDER/);
     expect(weakTokenReason("x".repeat(31))).toMatch(/shorter than 32/);
   });

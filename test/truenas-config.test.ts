@@ -108,7 +108,7 @@ describe("generated config against the real truenas-mcp", () => {
       TRUENAS_URL: "https://truenas.invalid",
       TRUENAS_MCP_CONFIG: join(dir, "config.json"),
     };
-    const path = writeTrueNasConfig(env);
+    const { path } = writeTrueNasConfig(env);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readFileSync(path, "utf8")).not.toContain(KEY);
 

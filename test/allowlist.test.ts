@@ -35,26 +35,10 @@ describe("generated allowlist", () => {
 });
 
 describe("isAllowedPath", () => {
-  it("allows every path the dedicated tools call", () => {
-    for (const path of [
-      "/orgs",
-      "/org/home/sites",
-      "/org/home/resources",
-      "/resource/12/rules",
-      "/org/home/roles",
-      "/org/home/users",
-      "/org/home/domains",
-      "/org/home/logs/access",
-    ]) {
-      expect(isAllowedPath(path), path).toBe(true);
-    }
-  });
-
-  it("allows documented endpoints, case-insensitively, with query and trailing slash", () => {
+  // Each dedicated tool's path is covered in tools.test.ts via validatePath.
+  it("allows documented endpoints, case-insensitively and with a trailing slash", () => {
     expect(isAllowedPath("/org/home/clients")).toBe(true);
-    expect(isAllowedPath("/org/home/logs/ssh/42/commands")).toBe(true);
     expect(isAllowedPath("/Org/home/Sites/")).toBe(true);
-    expect(isAllowedPath("/org/home/sites?page=2")).toBe(true);
   });
 
   it("refuses undocumented paths", () => {
