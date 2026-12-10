@@ -159,7 +159,9 @@ export function buildTrueNasConfig(env: NodeJS.ProcessEnv): TrueNasMcpConfig {
     username: nonEmpty(env, "TRUENAS_USERNAME") ?? DEFAULT_USERNAME,
     apiKeyEnv: "TRUENAS_API_KEY",
   };
-  const fingerprint = nonEmpty(env, "TRUENAS_TLS_FINGERPRINT");
+  // Accept the line `openssl x509 -fingerprint -sha256` prints as-is
+  // ("sha256 Fingerprint=AB:CD:..."; older OpenSSL: "SHA256 Fingerprint=").
+  const fingerprint = nonEmpty(env, "TRUENAS_TLS_FINGERPRINT")?.replace(/^sha256 fingerprint=/i, "");
   if (fingerprint) {
     if (!FINGERPRINT.test(fingerprint)) {
       throw new ConfigError(

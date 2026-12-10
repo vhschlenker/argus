@@ -71,7 +71,7 @@ Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pi
 3. For self-signed TLS (TrueNAS's default certificate), grab the SHA-256 fingerprint on a trusted network and set it as `TRUENAS_TLS_FINGERPRINT`; without it the connection is refused:
    ```sh
    openssl s_client -connect <host>:443 </dev/null 2>/dev/null \
-     | openssl x509 -noout -fingerprint -sha256
+     | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
    ```
    `@truenas/mcp` is configured by a JSON file; the truenas-mcp container generates it at start from `TRUENAS_URL`, `TRUENAS_USERNAME` (default `audit-ro`), `TRUENAS_TLS_FINGERPRINT` and `TRUENAS_API_KEY` (referenced by name, so the file holds no key).
 

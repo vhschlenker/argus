@@ -51,6 +51,14 @@ describe("buildTrueNasConfig", () => {
     expect(system.tlsFingerprint).toBe(fp);
   });
 
+  it("accepts the openssl output line verbatim (both OpenSSL spellings)", () => {
+    // Real output of: openssl x509 -noout -fingerprint -sha256
+    const hex = "56:98:69:96:43:6E:5E:FD:8E:93:55:47:9C:92:C9:7A:C3:A5:C1:D2:56:99:78:32:39:67:4C:B4:4D:0C:52:20";
+    for (const line of [`sha256 Fingerprint=${hex}`, `SHA256 Fingerprint=${hex}`, hex]) {
+      expect(buildTrueNasConfig({ ...base, TRUENAS_TLS_FINGERPRINT: line }).systems[0]!.tlsFingerprint).toBe(hex);
+    }
+  });
+
   it("treats empty optional variables as unset (compose ${VAR:-} yields empty)", () => {
     const system = buildTrueNasConfig({ ...base, TRUENAS_USERNAME: "", TRUENAS_TLS_FINGERPRINT: "" }).systems[0]!;
     expect(system.username).toBe(DEFAULT_USERNAME);

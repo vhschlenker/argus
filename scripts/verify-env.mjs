@@ -93,7 +93,7 @@ if (values.get("TRUENAS_URL")?.startsWith("http://")) {
   errors++;
 }
 // Same format rule as src/truenas-config.ts, which refuses to start on it.
-const fingerprint = values.get("TRUENAS_TLS_FINGERPRINT") ?? "";
+const fingerprint = (values.get("TRUENAS_TLS_FINGERPRINT") ?? "").replace(/^sha256 fingerprint=/i, "");
 if (fingerprint === "") {
   console.log(
     "note: TRUENAS_TLS_FINGERPRINT is empty: fine for a CA-signed NAS certificate, but TrueNAS's default certificate is self-signed and will be refused (see .env.example for how to read the fingerprint)",
