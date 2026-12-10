@@ -4,7 +4,7 @@ Working notes for coding agents on this repository. Read before changing anythin
 
 ## Commands
 
-- `npm test` — vitest suite (redaction, blocklist, path validation). Must pass before any commit.
+- `npm test` — vitest suite (redaction, blocklist, path validation, config, tool errors). Must pass before any commit.
 - `npm run typecheck` — strict tsc, no emit.
 - `npm run build` — compiles to `dist/`.
 - `node scripts/verify-env.mjs [envfile] [composefile]` — validates a filled `.env` against docker-compose requirements; exit 0 required before deployment.
@@ -28,14 +28,16 @@ Working notes for coding agents on this repository. Read before changing anythin
 
 Verified in a previous session: unit tests, typecheck, build, live MCP handshake (401 unauth, initialize, tools/list, blocklist refusal via tools/call) — re-verified after the zod 4 upgrade, compose + deploy YAML syntax, verify-env script behavior, `npm audit` clean (zod 4.6.7, vitest 5, cross-spawn 7.1.2 via npm overrides — supergateway's transitive cross-spawn had Windows-only command-injection advisories; keep the override).
 
-NOT verified anywhere yet: the Docker image build (no Docker on the dev machine; first CI run proves it), `@truenas/mcp` runtime behavior incl. its TLS options, supergateway's `--apiKey` flag live, TrueNAS Custom App UI honoring `external: true` networks. The README's post-deploy checklist covers the on-box steps.
+Verified in the session of 2026-12-10: redaction/blocklist hardening (41 tests), the healthcheck probe one-liner against a local server, and a CI run (commit 9850e27) where the arm64 image built successfully on the native runner — that run failed only at the digest artifact upload (`sha256:` colon in the file name), fixed in 3cbe1b4.
+
+NOT verified anywhere yet: a fully green CI run including the multi-arch manifest merge (re-run after pushing the digest fix), the healthchecks inside real containers (supergateway's `/healthz` on 8000, the Dockerfile `HEALTHCHECK`), running supergateway/truenas-mcp via `/app/node_modules/.bin/*` in the image, `@truenas/mcp` runtime behavior incl. its TLS options, supergateway's `--apiKey` flag live, TrueNAS Custom App UI honoring `external: true` networks. The README's post-deploy checklist covers the on-box steps.
 
 Dev machine has no `gh` CLI and no Docker: repo creation on GitHub is manual (user), image builds happen only in CI.
 
 ## Pending steps
 
 1. Push to GitHub (`vhschlenker/argus`, public, must be created first) — pushes need explicit user confirmation.
-2. CI first run must succeed: tests + multi-arch (amd64/arm64) push to `ghcr.io/vhschlenker/argus`.
+2. CI must go fully green: tests + per-arch native builds + manifest merge to `ghcr.io/vhschlenker/argus` (last run failed at digest upload; fixed, needs a re-run).
 3. On-box deployment on TrueNAS 25.10 (Path 1: SSH + .env, or Path 2: Custom App YAML — see README).
 4. Open WebUI: register 3 MCP connections (pangolin-audit, truenas-mcp, Pangolin docs), then the redaction spot-check.
 
@@ -43,8 +45,12 @@ Dev machine has no `gh` CLI and no Docker: repo creation on GitHub is manual (us
 
 - TrueNAS app networks are named `ix-<app>_default` or `ix-<app>-default` depending on version — never assume, always `docker network ls | grep openwebui`.
 - The TrueNAS Custom App YAML editor does not interpolate `${VAR}` — that is what `deploy/truenas-custom-app.yml.example` (inline placeholders) is for.
-- `@truenas/mcp` docs block automated fetching; its configuration is env-var based (`TRUENAS_URL`, `TRUENAS_API_KEY`); unknown whether it supports TLS fingerprint pinning — check `npx -y @truenas/mcp --help` on the box.
-- Redaction is heuristic by design (key-name regex + entropy check). Over-redacting is acceptable, under-redacting is not. Extend `src/redaction.ts` / `src/blocklist.ts` with test cases when gaps are found.
-- Secret-adjacent GETs intentionally NOT blocklisted (covered only by key-name redaction): `/org/{orgId}/idp` (IdP configs can carry clientSecret), `/org/{orgId}/invitations`, `/org/{orgId}/access-tokens`. Include them in the first redaction spot-check.
+- `@truenas/mcp` docs block automated fetching; its configuration is env-var based (`TRUENAS_URL`, `TRUENAS_API_KEY`); unknown whether it supports TLS fingerprint pinning — check `/app/node_modules/.bin/truenas-mcp --help` in the container.
+- Never launch the MCPs via `npx -y` in compose: the runtime image has no `package.json`, and npx may fetch a different version from npm at start, bypassing the pin. Use `/app/node_modules/.bin/{supergateway,truenas-mcp}`.
+- Redaction is heuristic by design. Over-redacting is acceptable, under-redacting is not. Extend `src/redaction.ts` / `src/blocklist.ts` with test cases when gaps are found. Layers: key-name regex; `value` of any `{name|key, value}` object redacted unconditionally (Pangolin's header lists: `requestHeaders`, `hcHeaders`, webhook `config.headers`); strings starting with `{`/`[` are parsed as JSON and redacted recursively (`logs/request` `headers`, event-streaming `config`, IdP `apiConfig`); all other strings get the free-text scan (auth schemes, URL userinfo, secret-named query params, 16+ char mixed tokens). When adding tools, grep the vendored spec for the endpoint's response shape and add a test with it.
+- Blocklist matching lowercases the path and collapses `//` (Pangolin's Express router is case-insensitive); `%` is rejected in paths. `PANGOLIN_BLOCKLIST_EXTRA` patterns must be lowercase and are compiled once at startup — an invalid regex makes the server refuse to start.
+- Secret-adjacent GETs intentionally NOT blocklisted (covered only by redaction): `/org/{orgId}/idp` (clientSecret, also inside JSON-encoded `apiConfig`), `/org/{orgId}/invitations`, `/org/{orgId}/logs/request` (captured request headers), `/org/{orgId}/alert-rule/{id}` (webhook URLs/headers). Include them in the first redaction spot-check. (`/access-tokens` IS blocklisted, despite earlier docs saying otherwise.)
+- CI digest artifacts: upload-artifact rejects `:` in file names, so the docker job stores digests as bare hex and the merge job re-adds `sha256:`.
+- Healthchecks use `node -e fetch(...)` because the slim image has no curl/wget. The Dockerfile default probes `PORT` (8001); the truenas-mcp service overrides it to 8000.
 - Supergateway supports `--tools name1 --tools name2` to expose only a subset of the TrueNAS MCP's tools (it refuses the rest with `-32602 Unknown tool`). Optional client-side hardening if the official MCP's tool list is too broad; RBAC stays the real enforcement.
 - Future tool candidates from the vendored spec: `/org/{orgId}/logs/action`, `/org/{orgId}/logs/ssh`, `/org/{orgId}/clients`, `/org/{orgId}/user-devices`, `/org/{orgId}/resource-policies`, `/resource/{resourceId}/whitelist`.

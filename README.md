@@ -20,7 +20,7 @@ Open WebUI (Docker on TrueNAS)
 |---|---|
 | Pangolin writes | Impossible by construction: the only upstream call is `fetch(..., { method: "GET" })`. There is no code path that can issue a write. |
 | Pangolin upstream auth | Organization API key restricted to read-only operations (set in the Pangolin dashboard). |
-| Pangolin secret leaks | Two independent layers: (1) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (2) a **central redaction layer** rewrites secret-indicating keys and high-entropy values to `***REDACTED***` in every response, including upstream error text. |
+| Pangolin secret leaks | Two independent layers: (1) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (2) a **central redaction layer** rewrites secret-indicating keys, header values in `{name, value}` lists, auth-scheme credentials (`Bearer …`, `Basic …`), URL userinfo and secret query parameters, and high-entropy tokens to `***REDACTED***` in every response — including inside JSON-encoded string fields and upstream error text. |
 | TrueNAS writes | Enforced at the source: the `audit-ro` user has the **READONLY_ADMIN** role, which only permits `*.query` / `*.get_instance`. The API key is user-linked and sent over HTTPS only (TrueNAS revokes keys sent over plain HTTP). |
 | Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
@@ -43,7 +43,7 @@ Paths follow the vendored OpenAPI spec in `specs/pangolin-openapi.json`.
 | `pangolin_get_access_logs` | `/org/{orgId}/logs/access` |
 | `pangolin_read` | any non-blocklisted GET path (generic escape hatch) |
 
-Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`.
+Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`. Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
 
 ## Prerequisites
 
@@ -97,7 +97,7 @@ Use `deploy/truenas-custom-app.yml.example`: replace every `__PLACEHOLDER__`, pa
 ### Post-deploy verification on the TrueNAS box
 
 ```sh
-# 1. Both containers up and healthy
+# 1. Both containers up and healthy (STATUS must show "(healthy)")
 docker compose ps
 docker compose exec pangolin-audit node -e "fetch('http://localhost:8001/healthz').then(r=>r.text()).then(console.log)"
 docker compose exec truenas-mcp node -e "fetch('http://localhost:8000/healthz').then(r=>r.status).then(console.log)"
@@ -114,6 +114,9 @@ docker compose logs truenas-mcp | tail -20
 
 # 5. Spot-check redaction: call pangolin_list_sites in Open WebUI and search
 #    the response for ***REDACTED***; it must appear where secrets would be.
+#    The test Pangolin should have at least one resource with custom request
+#    headers, header auth and an alert webhook, or the header/webhook rules
+#    go untested.
 ```
 
 ## Register in Open WebUI
@@ -154,7 +157,7 @@ npm run build
 
 - `specs/pangolin-openapi.json` is the vendored Pangolin Integration API spec (fetched from `/v1/openapi.json`); regenerate when Pangolin changes.
 - `@truenas/mcp` is pinned at `0.1.8` (0.x alpha): upgrade deliberately, review its changelog first.
-- The redaction layer is heuristic (key-name regex + entropy value check). Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts`. Some secret-adjacent endpoints are intentionally not blocked and rely on key-name redaction: `/org/{orgId}/idp` (clientSecret), `/org/{orgId}/invitations`, `/org/{orgId}/access-tokens` — check these first.
+- The redaction layer is heuristic (key-name regex, name/value header pairs, JSON-in-string parsing, free-text token scan). It over-redacts on purpose: long mixed alphanumeric tokens (16+ chars, letters and digits) are replaced even inside otherwise harmless strings. Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts` with a test. Some secret-adjacent endpoints are intentionally not blocked and rely on redaction: `/org/{orgId}/idp` (clientSecret, also inside the JSON-encoded `apiConfig`), `/org/{orgId}/invitations`, `/org/{orgId}/logs/request` (captured request headers), `/org/{orgId}/alert-rule/{id}` (webhook URLs and headers) — check these first.
 
 ## Caveats
 
