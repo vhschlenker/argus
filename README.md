@@ -20,9 +20,9 @@ Open WebUI (Docker on TrueNAS)
 |---|---|
 | Pangolin writes | Impossible by construction: the only upstream call is `fetch(..., { method: "GET" })`. There is no code path that can issue a write. |
 | Pangolin upstream auth | Organization API key restricted to read-only operations (set in the Pangolin dashboard). |
-| Pangolin secret leaks | Two independent layers: (1) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (2) a **central redaction layer** rewrites secret-indicating keys, header values in `{name, value}` lists, auth-scheme credentials (`Bearer …`, `Basic …`), URL userinfo and secret query parameters, and high-entropy tokens to `***REDACTED***` in every response — including inside JSON-encoded string fields and upstream error text. |
+| Pangolin secret leaks | Three independent layers: (1) an **allowlist** generated from the vendored spec admits only documented GET endpoints, so endpoints added by a newer Pangolin are refused until reviewed; (2) a **blocklist** refuses known secret-returning GETs (e.g. `/org/{orgId}/pick-site-defaults` returns `newtSecret`); (3) a **central redaction layer** rewrites secret-indicating keys, header values in `{name, value}` lists, auth-scheme credentials (`Bearer …`, `Basic …`), URL userinfo and secret query parameters, and high-entropy tokens to `***REDACTED***` in every response — including inside JSON-encoded string fields and upstream error text. |
 | TrueNAS writes | Enforced at the source: the `audit-ro` user has the **READONLY_ADMIN** role, which only permits `*.query` / `*.get_instance`. The API key is user-linked and sent over HTTPS only (TrueNAS revokes keys sent over plain HTTP). |
-| Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one. |
+| Tool server access | Both MCP endpoints require a Bearer token (`AUDIT_TOKEN`, `TRUENAS_AUDIT_TOKEN`); pangolin-audit fails closed and refuses to start without one. The TrueNAS gateway gets its token via `SUPERGATEWAY_API_KEY` (environment), never the command line, so it does not show up in `ps` on the host. |
 | Network | Neither service publishes ports. They are reachable only from the external Open WebUI docker network. |
 | Audit trail | All calls are logged as JSON lines (pangolin-audit: request log; truenas-mcp: supergateway `--logFormat json`) via `docker logs`. |
 | Optional hardening | The Pangolin api subdomain is public and Bearer-only — consider a Traefik IP allowlist for your TrueNAS WAN IP. On the TrueNAS side, supergateway's `--tools` flag can expose only a subset of the official MCP's tools (the rest are refused client-side); RBAC remains the real enforcement. |
@@ -41,7 +41,9 @@ Paths follow the vendored OpenAPI spec in `specs/pangolin-openapi.json`.
 | `pangolin_list_users` | `/org/{orgId}/users` |
 | `pangolin_list_domains` | `/org/{orgId}/domains` |
 | `pangolin_get_access_logs` | `/org/{orgId}/logs/access` |
-| `pangolin_read` | any non-blocklisted GET path (generic escape hatch) |
+| `pangolin_read` | any allowlisted, non-blocklisted GET path (generic escape hatch) |
+
+Allowed paths: the GET endpoints of `specs/pangolin-openapi.json` minus the blocklist and the spec/root endpoints, generated into `src/allowlist.generated.ts` (paths are relative to the API's `/v1` mount point, which argus adds itself).
 
 Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`, `virtual-api-key/{id}` (returns the decrypted secret). Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
 
@@ -155,9 +157,9 @@ npm run typecheck
 npm run build
 ```
 
-- `specs/pangolin-openapi.json` is the vendored Pangolin Integration API spec (fetched from `/v1/openapi.json`); regenerate when Pangolin changes.
+- `specs/pangolin-openapi.json` is the vendored Pangolin Integration API spec (fetched from `/v1/openapi.json`); regenerate when Pangolin changes, then run `npm run gen:allowlist` and **review the diff of `src/allowlist.generated.ts`**: every added line is a new endpoint the LLM can read. Block secret-bearing ones in `src/blocklist.ts` (the generator drops blocked paths). `npm test` fails while the generated file is out of sync with the spec.
 - `@truenas/mcp` is pinned at `0.1.8` (0.x alpha): upgrade deliberately, review its changelog first.
-- The redaction layer is heuristic (key-name regex, name/value header pairs, JSON-in-string parsing, free-text token scan). It over-redacts on purpose: long mixed alphanumeric tokens (16+ chars, letters and digits) are replaced even inside otherwise harmless strings. Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts` with a test. Some secret-adjacent endpoints are intentionally not blocked and rely on redaction: `/org/{orgId}/idp` (clientSecret, also inside the JSON-encoded `apiConfig`), `/org/{orgId}/invitations`, `/org/{orgId}/logs/request` (captured request headers), `/org/{orgId}/alert-rule/{id}` (webhook URLs and headers) — check these first.
+- The redaction layer is heuristic (key-name regex, name/value header pairs, JSON-in-string parsing, free-text token scan). It over-redacts on purpose: long mixed alphanumeric tokens (16+ chars, letters and digits) are replaced even inside otherwise harmless strings. Spot-check after the first audit; add misses to `src/redaction.ts` and `src/blocklist.ts` with a test. Some secret-adjacent endpoints are intentionally not blocked and rely on redaction: `/org/{orgId}/idp` (clientSecret, also inside the JSON-encoded `apiConfig`), `/org/{orgId}/invitations`, `/org/{orgId}/logs/request` (captured request headers), `/org/{orgId}/alert-rule/{id}` (webhook URLs and headers), `/org/{orgId}/ai-providers` and `/ai-provider/{id}` (undocumented response schema, likely upstream provider API keys) — check these first.
 
 ## Caveats
 
