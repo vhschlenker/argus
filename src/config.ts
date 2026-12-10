@@ -1,5 +1,5 @@
 export interface ArgusConfig {
-  /** Base URL of the Pangolin Integration API, no trailing slash. */
+  /** Base URL of the Pangolin Integration API, scheme://host[:port], no path. */
   pangolinApiUrl: string;
   /** Organization API key with read-only permissions. Required. */
   pangolinApiKey: string;
@@ -21,16 +21,38 @@ function requireEnv(name: string): string {
 }
 
 export function loadConfig(): ArgusConfig {
-  const pangolinApiUrl = (
-    process.env.PANGOLIN_API_URL ?? "https://api.example.com"
-  ).replace(/\/+$/, "");
+  // Fail closed: without the API key every tool call would 401 anyway,
+  // and without the audit token the server would be unauthenticated.
+  const pangolinApiUrl = requireEnv("PANGOLIN_API_URL").replace(/\/+$/, "");
+  const pangolinApiKey = requireEnv("PANGOLIN_API_KEY");
+  const auditToken = requireEnv("AUDIT_TOKEN");
 
-  return {
-    pangolinApiUrl,
-    // Fail closed: without the API key every tool call would 401 anyway,
-    // and without the audit token the server would be unauthenticated.
-    pangolinApiKey: requireEnv("PANGOLIN_API_KEY"),
-    auditToken: requireEnv("AUDIT_TOKEN"),
-    port: Number(process.env.PORT ?? 8001),
-  };
+  let parsed: URL;
+  try {
+    parsed = new URL(pangolinApiUrl);
+  } catch {
+    console.error(
+      `argus: refusing to start, PANGOLIN_API_URL is not a valid URL: ${pangolinApiUrl}`,
+    );
+    process.exit(1);
+  }
+  // Request URLs are built from absolute API paths, which silently drops any
+  // path prefix in the base URL — reject that misconfiguration up front.
+  if (parsed.pathname !== "/") {
+    console.error(
+      `argus: refusing to start, PANGOLIN_API_URL must not include a path (got '${parsed.pathname}'); only scheme://host[:port] is supported.`,
+    );
+    process.exit(1);
+  }
+
+  const portRaw = process.env.PORT?.trim();
+  const port = portRaw ? Number(portRaw) : 8001;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(
+      `argus: refusing to start, PORT must be an integer between 1 and 65535, got: '${portRaw ?? ""}'`,
+    );
+    process.exit(1);
+  }
+
+  return { pangolinApiUrl, pangolinApiKey, auditToken, port };
 }

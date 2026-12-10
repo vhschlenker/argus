@@ -1,6 +1,7 @@
 #!/bin/sh
 # Smoke test for the pangolin-audit MCP server (run inside the compose
-# network or against localhost). Usage: sh scripts/smoke.mcp.sh AUDIT_TOKEN
+# network or against localhost). Usage: sh scripts/smoke.mcp.sh AUDIT_TOKEN [url]
+# Exits nonzero if any step does not return the expected status.
 set -eu
 
 TOKEN="${1:?usage: smoke.mcp.sh AUDIT_TOKEN [url]}"
@@ -18,16 +19,30 @@ post() {
     -d "$1" "$URL"
 }
 
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
+}
+
 echo "--- initialize"
 status=$(post "$initialize_body")
 echo "HTTP $status"
 cat /tmp/smoke-response.json; echo
+[ "$status" = "200" ] || fail "initialize returned HTTP $status (expected 200)"
 
 echo "--- notifications/initialized"
-post "$initialized_body" > /dev/null
+status=$(post "$initialized_body")
+echo "HTTP $status"
+# Stateless server: notifications are answered with 202 Accepted.
+[ "$status" = "200" ] || [ "$status" = "202" ] ||
+  fail "notifications/initialized returned HTTP $status (expected 200 or 202)"
 
 echo "--- tools/list"
 status=$(post "$tools_body")
 echo "HTTP $status"
 cat /tmp/smoke-response.json; echo
-echo "Expected: 200 responses, and pangolin_list_* tools in the last output."
+[ "$status" = "200" ] || fail "tools/list returned HTTP $status (expected 200)"
+grep -q "pangolin_list_orgs" /tmp/smoke-response.json ||
+  fail "tools/list response does not contain pangolin_list_orgs"
+
+echo "OK: server reachable, authenticated, tools exposed."

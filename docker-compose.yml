@@ -11,7 +11,8 @@ services:
     restart: unless-stopped
     command: ["node", "dist/index.js"]
     environment:
-      PANGOLIN_API_URL: ${PANGOLIN_API_URL:-https://api.example.com}
+      # Base URL of the Pangolin Integration API, scheme://host[:port], no path.
+      PANGOLIN_API_URL: ${PANGOLIN_API_URL:?set PANGOLIN_API_URL in .env}
       # Organization API key, read-only operations only (Pangolin dashboard).
       PANGOLIN_API_KEY: ${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}
       # Bearer token Open WebUI must present. Server refuses to start without it.

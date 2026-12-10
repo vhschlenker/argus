@@ -3,7 +3,9 @@ const KEY_PATTERNS: RegExp[] = [
   // against every object key in the response tree.
   /secret/i,
   /passwo?rd|passphrase/i,
-  /\btoken/i,
+  // No word boundary: must also match camelCase compounds like accessToken,
+  // refreshToken, sessionToken. Over-matching (e.g. tokenType) is acceptable.
+  /token/i,
   /private[-_]?key|pubkey|keypair/i,
   /credential/i,
   /api[-_]?key/i,

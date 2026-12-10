@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Keep the dependency tree clean (e.g. the cross-spawn override).
+      - run: npm audit
 
   docker:
     needs: test

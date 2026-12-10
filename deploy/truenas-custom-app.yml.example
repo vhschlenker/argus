@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
     command: ["node", "dist/index.js"]
     environment:
-      PANGOLIN_API_URL: https://api.example.com
+      PANGOLIN_API_URL: __PANGOLIN_API_URL_SCHEME_HOST_NO_PATH__
       PANGOLIN_API_KEY: __PANGOLIN_ORG_API_KEY_READ_ONLY__
       AUDIT_TOKEN: __GENERATE_WITH_openssl_rand_hex_32__
     networks: [openwebui]

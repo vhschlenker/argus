@@ -17,6 +17,20 @@ describe("redactDeep", () => {
     expect((out.auth as Record<string, unknown>).apiKey).toBe(REDACTED);
   });
 
+  it("redacts camelCase token compound keys", () => {
+    const input = {
+      accessToken: "abc",
+      refreshToken: "def",
+      sessionToken: "ghi",
+      idToken: "jkl",
+    };
+    const out = redactDeep(input) as Record<string, unknown>;
+    expect(out.accessToken).toBe(REDACTED);
+    expect(out.refreshToken).toBe(REDACTED);
+    expect(out.sessionToken).toBe(REDACTED);
+    expect(out.idToken).toBe(REDACTED);
+  });
+
   it("keeps non-secret keys intact", () => {
     const input = {
       roleId: 3,
