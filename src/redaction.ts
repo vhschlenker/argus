@@ -106,6 +106,18 @@ function isNameValuePair(obj: Record<string, unknown>): boolean {
   );
 }
 
+// Identifier fields the LLM must see verbatim to make follow-up calls
+// (e.g. GET /org/{orgId}/site/{niceId}). User-chosen identifiers such as
+// "warehouse-west-2" would otherwise trip the value heuristics. Exempt from
+// the VALUE heuristics only — the key-name rules above still apply, so e.g.
+// a key matching /token/ is redacted even if it ends in "Id".
+const IDENTIFIER_KEY =
+  /^(?:id|name|alias|subdomain|fullDomain|baseDomain)$|[a-z](?:Id|Name)$/;
+
+function isIdentifierKey(key: string): boolean {
+  return IDENTIFIER_KEY.test(key);
+}
+
 function isPresent(val: unknown): boolean {
   return val !== null && val !== undefined && val !== "";
 }
@@ -127,6 +139,8 @@ export function redactDeep(value: unknown): unknown {
     for (const [key, val] of Object.entries(obj)) {
       if ((isSecretKey(key) || (pair && key === "value")) && isPresent(val)) {
         out[key] = REDACTED;
+      } else if (isIdentifierKey(key) && typeof val === "string") {
+        out[key] = val;
       } else {
         out[key] = redactDeep(val);
       }

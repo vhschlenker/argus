@@ -147,6 +147,59 @@ describe("redactDeep", () => {
   });
 });
 
+describe("identifier fields", () => {
+  it("keeps user-chosen identifiers with digits readable", () => {
+    const input = {
+      orgId: "homelab-2024-main",
+      niceId: "warehouse-west-2",
+      name: "nas-backup-2024-q1",
+      siteId: 8723,
+      newtId: "se897rmyjvamy5q",
+      domainId: "pg3i1k4lhibhl3i",
+      customHeaderName: "X-Forwarded-User-2024",
+      alias: "db-replica-2024.internal",
+      subdomain: "grafana-2024-prod-01",
+      fullDomain: "grafana-2024-prod-01.home.example.com",
+    };
+    expect(redactDeep(input)).toEqual(input);
+  });
+
+  it("still applies key-name rules to identifier-shaped keys", () => {
+    const out = redactDeep({ accessTokenId: "x", secretName: "y", apiKeyId: "z" }) as Record<string, unknown>;
+    expect(out.accessTokenId).toBe(REDACTED);
+    expect(out.secretName).toBe(REDACTED);
+    expect(out.apiKeyId).toBe(REDACTED);
+  });
+
+  it("does not exempt non-identifier keys that merely contain 'id' or 'name'", () => {
+    const token = "kX9mP2qLwRtY5bN8cZ3vF7hJ1dG4sA6u";
+    const out = redactDeep({ hidden: token, rename: token, ideal: token }) as Record<string, unknown>;
+    expect(out.hidden).toBe(REDACTED);
+    expect(out.rename).toBe(REDACTED);
+    expect(out.ideal).toBe(REDACTED);
+  });
+
+  it("keeps the name but redacts the value in header pairs", () => {
+    const out = redactDeep([{ name: "X-Auth-2024-Token-Header", value: "v" }]) as Array<Record<string, unknown>>;
+    expect(out[0]!.name).toBe("X-Auth-2024-Token-Header");
+    expect(out[0]!.value).toBe(REDACTED);
+  });
+
+  it("matches the Pangolin docs' create-site response: only the secret is hidden", () => {
+    const site = {
+      siteId: 8723,
+      niceId: "quiet-lerista-labialis",
+      name: "My Site",
+      type: "newt",
+      online: false,
+      address: "100.90.128.0/24",
+      newtId: "se897rmyjvamy5q",
+      secret: "ystsahnvqetgx1fhn2udylq0zqgv611zbfp6ya3jvfrprn7q",
+    };
+    expect(redactDeep(site)).toEqual({ ...site, secret: REDACTED });
+  });
+});
+
 describe("redactString", () => {
   it("redacts credentials after auth schemes", () => {
     expect(redactString("Authorization: Bearer abc.def")).toBe(`Authorization: Bearer ${REDACTED}`);
