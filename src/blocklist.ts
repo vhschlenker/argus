@@ -21,6 +21,11 @@ export const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
   // GET /virtual-api-key/{id} returns the decrypted secret (spec description).
   // Its /ai-budgets sub-path is budgets only and stays reachable.
   /\/virtual-api-key\/[^/]+$/,
+  // Blueprint contents are YAML (or JSON) that recreates resources, including
+  // their auth (passwords, PINs, header auth). YAML is opaque to the JSON-aware
+  // redaction, so short secrets would pass. The /org/{orgId}/blueprints list
+  // (names, source, success only) stays reachable.
+  /\/blueprint(\/|$)/,
 ];
 
 function loadExtraPatterns(): RegExp[] {

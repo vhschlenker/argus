@@ -45,7 +45,7 @@ Paths follow the vendored OpenAPI spec in `specs/pangolin-openapi.json`.
 
 Allowed paths: the GET endpoints of `specs/pangolin-openapi.json` minus the blocklist and the spec/root endpoints, generated into `src/allowlist.generated.ts` (paths are relative to the API's `/v1` mount point, which argus adds itself).
 
-Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`, `virtual-api-key/{id}` (returns the decrypted secret). Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
+Blocked paths (extend via `PANGOLIN_BLOCKLIST_EXTRA`): `pick-site-defaults`, `pick-client-defaults`, `site-provisioning-keys*`, `api-keys*`, `access-tokens*`, `virtual-api-keys*`, `virtual-api-key/{id}` (returns the decrypted secret), `blueprint` (single blueprint contents as YAML, which can carry resource auth; the `/org/{orgId}/blueprints` run list stays allowed). Paths are lowercased and repeated slashes collapsed before matching (Pangolin routes case-insensitively), and `%` is rejected outright, so extra patterns must be lowercase. An invalid extra regex stops the server at startup.
 
 ## Prerequisites
 

@@ -14,6 +14,13 @@ describe("blocklist", () => {
     expect(isBlockedPath("/org/1/my-virtual-api-keys/vk_1")).toBe(true);
   });
 
+  it("blocks blueprint contents but not the blueprint run list", () => {
+    expect(isBlockedPath("/resource/12/blueprint")).toBe(true);
+    expect(isBlockedPath("/site-resource/3/blueprint")).toBe(true);
+    expect(isBlockedPath("/org/1/blueprint/7")).toBe(true);
+    expect(isBlockedPath("/org/1/blueprints")).toBe(false);
+  });
+
   it("keeps the non-secret virtual key budget listing reachable", () => {
     expect(isBlockedPath("/virtual-api-key/vk_1/ai-budgets")).toBe(false);
   });
