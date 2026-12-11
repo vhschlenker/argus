@@ -175,6 +175,7 @@ CI (`.github/workflows/ci.yml`) runs tests, typecheck, `npm audit` and `npm audi
 
 ## Caveats
 
+- **Indirect prompt injection:** tool results carry text outsiders can influence (access and request logs incl. paths and headers, resource and app names, SSH commands). A crafted entry can try to steer the model, e.g. to downplay findings. Every tool is read-only, so the worst case is a misleading audit report, not a change to your systems; treat the model's conclusions as leads and confirm important findings in the Pangolin/TrueNAS UIs.
 - `@truenas/mcp` is early alpha; keep it pinned. Mutating tools are plan/confirm + elicitation gated upstream; through Open WebUI, elicitation forwarding is unverified — if mutating tools are refused, that is intended (RBAC blocks writes anyway).
 - TrueNAS responses pass through the official MCP without an additional redaction layer (RBAC limits the key to read roles).
 - supergateway runs stateful: each MCP session (Open WebUI opens one per chat turn and closes it afterwards) gets its own `@truenas/mcp` process, which logs in to the NAS once. Expect one login per chat turn that uses TrueNAS tools in the TrueNAS audit log. Sessions idle for 10 minutes are closed. Its tools name the fields they return and say which secrets they withhold; the three that pass raw text through (app/VM logs, VM console) are not offered. `app_config` withholds only values an app's form marks private, so include it in the spot-check.
