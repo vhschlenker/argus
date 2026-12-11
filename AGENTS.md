@@ -65,6 +65,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 
 **Deployment**
 - Pangolin API key: grant only the 11 read operations the tools need (List Users/Sites/Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
+- The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
 - The user's Pangolin spec matched the vendored one byte for byte on 2026-12-11; re-compare after Pangolin upgrades.
 - TrueNAS app networks: `ix-<app>_default` usually, but always check `docker network ls | grep openwebui`.
 - The TrueNAS Custom App YAML editor doesn't interpolate `${VAR}` (hence `deploy/truenas-custom-app.yml.example`).
