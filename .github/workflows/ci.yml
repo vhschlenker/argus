@@ -78,6 +78,7 @@ jobs:
           {
             echo "PANGOLIN_API_URL=https://pangolin.invalid"
             echo "PANGOLIN_API_KEY=ci-dummy"
+            echo "PANGOLIN_ORG_ID=ci-org"
             echo "AUDIT_TOKEN=$(openssl rand -hex 32)"
             echo "TRUENAS_URL=https://truenas.invalid"
             echo "TRUENAS_API_KEY=ci-dummy"

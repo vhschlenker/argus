@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isBlockedPath } from "../src/blocklist.js";
 import { loadConfig, weakTokenReason } from "../src/config.js";
 
-const VARS = ["PANGOLIN_API_URL", "PANGOLIN_API_KEY", "AUDIT_TOKEN", "PORT", "PANGOLIN_BLOCKLIST_EXTRA"];
+const VARS = ["PANGOLIN_API_URL", "PANGOLIN_API_KEY", "PANGOLIN_ORG_ID", "AUDIT_TOKEN", "PORT", "PANGOLIN_BLOCKLIST_EXTRA"];
 
 beforeEach(() => {
   process.env.PANGOLIN_API_URL = "https://api.example.com";
   process.env.PANGOLIN_API_KEY = "org-key";
+  process.env.PANGOLIN_ORG_ID = "home";
   process.env.AUDIT_TOKEN = "a".repeat(64);
 });
 
@@ -17,7 +18,7 @@ afterEach(() => {
 
 describe("loadConfig", () => {
   it("loads a valid config, default port 8001", () => {
-    expect(loadConfig()).toMatchObject({ pangolinApiUrl: "https://api.example.com", port: 8001 });
+    expect(loadConfig()).toMatchObject({ pangolinApiUrl: "https://api.example.com", pangolinOrgId: "home", port: 8001 });
     process.env.PORT = "9000";
     expect(loadConfig().port).toBe(9000);
   });
@@ -31,6 +32,11 @@ describe("loadConfig", () => {
     ["PANGOLIN_BLOCKLIST_EXTRA has an invalid regex", { PANGOLIN_BLOCKLIST_EXTRA: "/ok,/broken(" }],
     ["AUDIT_TOKEN is the example placeholder", { AUDIT_TOKEN: "__GENERATE_WITH_openssl_rand_hex_32__" }],
     ["AUDIT_TOKEN is short", { AUDIT_TOKEN: "audit-token" }],
+    ["PANGOLIN_ORG_ID is missing", { PANGOLIN_ORG_ID: "" }],
+    ["PANGOLIN_ORG_ID has uppercase letters", { PANGOLIN_ORG_ID: "Home" }],
+    ["PANGOLIN_ORG_ID has a path separator", { PANGOLIN_ORG_ID: "home/../x" }],
+    ["PANGOLIN_ORG_ID has consecutive hyphens", { PANGOLIN_ORG_ID: "my--org" }],
+    ["PANGOLIN_ORG_ID is longer than 32", { PANGOLIN_ORG_ID: "a".repeat(33) }],
   ])("refuses to start when %s", (_why, env) => {
     Object.assign(process.env, env);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -39,6 +45,13 @@ describe("loadConfig", () => {
     });
     expect(() => loadConfig()).toThrow("process.exit called");
     expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("accepts Pangolin-style org IDs", () => {
+    for (const id of ["home", "my-org_2", "a"]) {
+      process.env.PANGOLIN_ORG_ID = id;
+      expect(loadConfig().pangolinOrgId).toBe(id);
+    }
   });
 
   it("applies valid PANGOLIN_BLOCKLIST_EXTRA patterns at startup", () => {

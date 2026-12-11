@@ -42,7 +42,7 @@ status=$(post "$tools_body")
 echo "HTTP $status"
 cat /tmp/smoke-response.json; echo
 [ "$status" = "200" ] || fail "tools/list returned HTTP $status (expected 200)"
-grep -q "pangolin_list_orgs" /tmp/smoke-response.json ||
-  fail "tools/list response does not contain pangolin_list_orgs"
+grep -q "pangolin_list_sites" /tmp/smoke-response.json ||
+  fail "tools/list response does not contain pangolin_list_sites"
 
 echo "OK: server reachable, authenticated, tools exposed."

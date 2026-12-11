@@ -140,7 +140,7 @@ ok "@truenas/mcp $truenas_version"
 
 echo "--- startup refuses weak tokens"
 for weak in short-token __GENERATE_WITH_openssl_rand_hex_32__; do
-  if out=$(docker run --rm -e PANGOLIN_API_URL=https://pangolin.invalid -e PANGOLIN_API_KEY=x \
+  if out=$(docker run --rm -e PANGOLIN_API_URL=https://pangolin.invalid -e PANGOLIN_API_KEY=x -e PANGOLIN_ORG_ID=ci-org \
     -e AUDIT_TOKEN="$weak" "$IMAGE" 2>&1); then
     fail "pangolin-audit started with AUDIT_TOKEN=$weak"
   fi

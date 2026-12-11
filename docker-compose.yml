@@ -15,6 +15,9 @@ services:
       PANGOLIN_API_URL: ${PANGOLIN_API_URL:?set PANGOLIN_API_URL in .env}
       # Organization API key, read-only operations only (Pangolin dashboard).
       PANGOLIN_API_KEY: ${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}
+      # ID of the organization the key belongs to (dashboard URL). Org keys
+      # cannot list organizations, so every tool targets this one.
+      PANGOLIN_ORG_ID: ${PANGOLIN_ORG_ID:?set PANGOLIN_ORG_ID in .env}
       # Bearer token Open WebUI must present. Server refuses to start without it.
       AUDIT_TOKEN: ${AUDIT_TOKEN:?set AUDIT_TOKEN in .env}
     healthcheck:

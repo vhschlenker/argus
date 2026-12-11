@@ -13,7 +13,6 @@ import { redactString } from "./redaction.js";
  */
 
 // Parameter fragments shared by several tools, named as in the spec.
-const orgId = z.string().describe("Organization ID, e.g. from pangolin_list_orgs");
 const resourceId = z.number().int().positive().describe("Resource ID");
 const paging = {
   page: z.number().int().min(1).optional().describe("Page number"),
@@ -34,9 +33,11 @@ const agent = z
   .optional()
   .describe("Filter by agent type");
 
-const org = (id: string) => `/org/${encodeURIComponent(id)}`;
-
 export function registerTools(server: McpServer, config: ArgusConfig): void {
+  // An org-scoped API key can only reach its own organization, and Pangolin
+  // only lets root keys list organizations, so every tool targets the
+  // configured org (validated against Pangolin's orgId format at startup).
+  const org = `/org/${config.pangolinOrgId}`;
   const json = async (path: string, query?: Record<string, QueryValue>) => {
     try {
       const body = await pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
@@ -47,33 +48,24 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
   };
 
   server.tool(
-    "pangolin_list_orgs",
-    "List all organizations visible to the API key. Read-only.",
-    { ...limitOffset },
-    async (q) => json("/orgs", q),
-  );
-
-  server.tool(
     "pangolin_list_sites",
     "List the sites (Pangolin instances behind this Pangolin) of an organization, including online status. Read-only.",
     {
-      orgId,
       ...paging,
       online: z.boolean().optional().describe("Filter by online status"),
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/sites`, q),
+    async (q) => json(`${org}/sites`, q),
   );
 
   server.tool(
     "pangolin_list_resources",
     "List the resources (proxied services) of an organization, including auth state, protocol and health status. Read-only.",
     {
-      orgId,
       ...paging,
       enabled: z.boolean().optional().describe("Filter by enabled state"),
       siteId: z.number().int().optional().describe("Filter by site ID"),
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/resources`, q),
+    async (q) => json(`${org}/resources`, q),
   );
 
   server.tool(
@@ -87,19 +79,17 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
     "pangolin_list_roles",
     "List the roles of an organization, including SSH sudo mode and device approval settings. Read-only.",
     {
-      orgId,
       ...paging,
       sort_by: z.enum(["name"]).optional().describe("Field to sort by"),
       order,
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/roles`, q),
+    async (q) => json(`${org}/roles`, q),
   );
 
   server.tool(
     "pangolin_list_users",
     "List the users of an organization. Read-only.",
     {
-      orgId,
       ...paging,
       sort_by: z.enum(["username"]).optional().describe("Field to sort by"),
       order,
@@ -108,28 +98,27 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
         .optional()
         .describe('Filter by identity provider ID, or "internal" for internal users'),
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/users`, q),
+    async (q) => json(`${org}/users`, q),
   );
 
   server.tool(
     "pangolin_list_domains",
     "List the domains attached to an organization. Read-only.",
-    { orgId, ...limitOffset },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/domains`, q),
+    { ...limitOffset },
+    async (q) => json(`${org}/domains`, q),
   );
 
   server.tool(
     "pangolin_get_access_logs",
     "Read the access log of an organization (recent connections to resources). Useful for security audits. Read-only.",
-    { orgId, ...timeRange, ...limitOffset },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/logs/access`, q),
+    { ...timeRange, ...limitOffset },
+    async (q) => json(`${org}/logs/access`, q),
   );
 
   server.tool(
     "pangolin_get_action_logs",
     "Read the action audit log of an organization: who changed what (admin and API actions). Useful for spotting unexpected configuration changes. Read-only.",
     {
-      orgId,
       ...timeRange,
       action: z.string().optional().describe("Filter by action name"),
       actorType: z.string().optional().describe("Filter by actor type"),
@@ -137,14 +126,13 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       actor: z.string().optional().describe("Filter by actor name"),
       ...limitOffset,
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/logs/action`, q),
+    async (q) => json(`${org}/logs/action`, q),
   );
 
   server.tool(
     "pangolin_get_ssh_sessions",
     "Read the SSH session log of an organization (who opened SSH sessions to which resource, via SSH or the browser terminal). Read-only.",
     {
-      orgId,
       ...timeRange,
       siteResourceId: z.string().optional().describe("Filter by private (site) resource ID"),
       resourceId: z.number().int().optional().describe("Filter by public resource ID (browser terminal sessions)"),
@@ -155,26 +143,24 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       username: z.string().optional().describe("Filter by username"),
       ...limitOffset,
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/logs/ssh`, q),
+    async (q) => json(`${org}/logs/ssh`, q),
   );
 
   server.tool(
     "pangolin_get_ssh_session_commands",
     "List the commands run in one SSH session (from pangolin_get_ssh_sessions). Command lines may contain secrets; long tokens are redacted, short passwords may not be. Read-only.",
     {
-      orgId,
       sshSessionLogId: z.number().int().positive().describe("SSH session log ID"),
       ...limitOffset,
     },
-    async ({ orgId, sshSessionLogId, ...q }) =>
-      json(`${org(orgId)}/logs/ssh/${sshSessionLogId}/commands`, q),
+    async ({ sshSessionLogId, ...q }) =>
+      json(`${org}/logs/ssh/${sshSessionLogId}/commands`, q),
   );
 
   server.tool(
     "pangolin_list_clients",
     "List the machine clients of an organization, including online status, agent type and traffic. Read-only.",
     {
-      orgId,
       ...paging,
       sort_by: z.enum(["name", "megabytesIn", "megabytesOut"]).optional().describe("Field to sort by"),
       order,
@@ -182,14 +168,13 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       agent,
       status: z.string().optional().describe("Comma-separated: active, blocked, archived (default: active)"),
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/clients`, q),
+    async (q) => json(`${org}/clients`, q),
   );
 
   server.tool(
     "pangolin_list_user_devices",
     "List the user devices of an organization, including approval status, agent type, first/last seen and traffic. Useful for spotting unknown or unapproved devices. Read-only.",
     {
-      orgId,
       ...paging,
       sort_by: z
         .enum(["megabytesIn", "megabytesOut", "firstSeen", "lastSeen"])
@@ -204,14 +189,14 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
         .optional()
         .describe("Comma-separated: active, pending, denied, blocked, archived (default: active,pending)"),
     },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/user-devices`, q),
+    async (q) => json(`${org}/user-devices`, q),
   );
 
   server.tool(
     "pangolin_list_resource_policies",
     "List the shared resource policies of an organization (auth, SSO, header auth and mTLS settings shared across resources). Read-only.",
-    { orgId, ...paging },
-    async ({ orgId, ...q }) => json(`${org(orgId)}/resource-policies`, q),
+    { ...paging },
+    async (q) => json(`${org}/resource-policies`, q),
   );
 
   server.tool(
@@ -227,7 +212,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
     {
       path: z
         .string()
-        .describe("Absolute API path without the /v1 prefix, with parameters filled in, e.g. /org/home/clients"),
+        .describe(`Absolute API path without the /v1 prefix, with parameters filled in; the organization is ${config.pangolinOrgId}, e.g. ${org}/clients`),
       query: z
         .record(z.string(), z.string())
         .optional()

@@ -15,6 +15,7 @@ type Handler = (args: Record<string, unknown>) => Promise<{
 const config: ArgusConfig = {
   pangolinApiUrl: "https://api.example.com",
   pangolinApiKey: "k",
+  pangolinOrgId: "home",
   auditToken: "t".repeat(64),
   port: 8001,
 };
@@ -33,7 +34,6 @@ registerTools(
 
 /** Single source of truth: every dedicated tool and the spec GET it calls. */
 const TOOL_PATHS: Record<string, string> = {
-  pangolin_list_orgs: "/orgs",
   pangolin_list_sites: "/org/{orgId}/sites",
   pangolin_list_resources: "/org/{orgId}/resources",
   pangolin_list_rules: "/resource/{resourceId}/rules",
@@ -49,6 +49,7 @@ const TOOL_PATHS: Record<string, string> = {
   pangolin_list_resource_policies: "/org/{orgId}/resource-policies",
   pangolin_get_resource_whitelist: "/resource/{resourceId}/whitelist",
 };
+// orgId comes from the config ("home"), not from the tool call.
 const PATH_PARAMS: Record<string, string | number> = { orgId: "home", resourceId: 12, sshSessionLogId: 42 };
 
 /** Call a tool with a stubbed fetch; return the requested URL. */
@@ -73,7 +74,9 @@ describe("tools", () => {
   // A refused path (blocklist, allowlist, charset) would surface as isError.
   it.each(Object.entries(TOOL_PATHS))("%s calls GET /v1%s", async (name, template) => {
     const args = Object.fromEntries(
-      [...template.matchAll(/\{(\w+)\}/g)].map(([, param]) => [param!, PATH_PARAMS[param!]]),
+      [...template.matchAll(/\{(\w+)\}/g)]
+        .filter(([, param]) => param !== "orgId")
+        .map(([, param]) => [param!, PATH_PARAMS[param!]]),
     );
     const expected = template.replace(/\{(\w+)\}/g, (_m, param: string) => String(PATH_PARAMS[param]));
     expect((await call(name, args)).pathname).toBe(`/v1${expected}`);
@@ -81,7 +84,6 @@ describe("tools", () => {
 
   it("forwards set filters as query parameters and drops unset ones", async () => {
     const url = await call("pangolin_get_ssh_sessions", {
-      orgId: "home",
       transport: "browser",
       username: "vhs",
       timeStart: "2026-12-01T00:00:00Z",
@@ -94,15 +96,9 @@ describe("tools", () => {
     });
   });
 
-  // validatePath does the refusing ('..', '/', '%'); org()'s encodeURIComponent
-  // is redundant defence in depth (every char validatePath allows encodes to
-  // itself), so this cannot distinguish encoded from unencoded orgIds.
-  it("refuses an orgId that tries to inject path segments, before any request", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const result = await handlers.get("pangolin_list_clients")!({ orgId: "home/../api-keys" });
-    expect(result.isError).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
+  it("gives the model no orgId parameter and names the configured org for pangolin_read", () => {
+    for (const [name, schema] of schemas) expect(Object.keys(schema), name).not.toContain("orgId");
+    expect(schemas.get("pangolin_read")!.path!.description).toContain("/org/home/");
   });
 });
 

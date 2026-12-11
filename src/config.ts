@@ -5,6 +5,8 @@ export interface ArgusConfig {
   pangolinApiUrl: string;
   /** Organization API key with read-only permissions. Required. */
   pangolinApiKey: string;
+  /** The organization that API key belongs to; every tool targets it. Required. */
+  pangolinOrgId: string;
   /** Bearer token that Open WebUI must present to reach this MCP server. Required. */
   auditToken: string;
   /** TCP port for the Streamable HTTP endpoint. */
@@ -13,6 +15,9 @@ export interface ArgusConfig {
 
 /** Minimum bearer token length; `openssl rand -hex 32` yields 64. */
 const MIN_TOKEN_LENGTH = 32;
+
+/** Pangolin's own orgId rule (server/routers/org/createOrg.ts), max 32 chars. */
+const ORG_ID = /^[a-z0-9_]+(-[a-z0-9_]+)*$/;
 
 function refuse(reason: string): never {
   console.error(`argus: refusing to start, ${reason}`);
@@ -46,6 +51,12 @@ export function loadConfig(): ArgusConfig {
   const auditToken = requireEnv("AUDIT_TOKEN");
   const weak = weakTokenReason(auditToken);
   if (weak) refuse(`AUDIT_TOKEN ${weak}.`);
+  const pangolinOrgId = requireEnv("PANGOLIN_ORG_ID");
+  if (!ORG_ID.test(pangolinOrgId) || pangolinOrgId.length > 32) {
+    refuse(
+      `PANGOLIN_ORG_ID is not a valid Pangolin organization ID (lowercase letters, digits, underscores, single hyphens, max 32): ${pangolinOrgId}`,
+    );
+  }
 
   if (!URL.canParse(pangolinApiUrl)) {
     refuse(`PANGOLIN_API_URL is not a valid URL: ${pangolinApiUrl}`);
@@ -71,5 +82,5 @@ export function loadConfig(): ArgusConfig {
     refuse(`PANGOLIN_BLOCKLIST_EXTRA contains an invalid regex: ${String(error)}`);
   }
 
-  return { pangolinApiUrl, pangolinApiKey, auditToken, port };
+  return { pangolinApiUrl, pangolinApiKey, pangolinOrgId, auditToken, port };
 }
