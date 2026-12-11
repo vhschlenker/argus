@@ -68,19 +68,14 @@ if (token && r.allow_squash_merge === undefined) {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-        mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed squashMergeCommitTitle
-        squashMergeCommitMessage autoMergeAllowed deleteBranchOnMerge } }`,
+        squashMergeAllowed autoMergeAllowed deleteBranchOnMerge } }`,
       variables: { owner, name },
     }),
   });
   const g = (await res.json())?.data?.repository;
   if (g) {
     Object.assign(r, {
-      allow_merge_commit: g.mergeCommitAllowed,
       allow_squash_merge: g.squashMergeAllowed,
-      allow_rebase_merge: g.rebaseMergeAllowed,
-      squash_merge_commit_title: g.squashMergeCommitTitle,
-      squash_merge_commit_message: g.squashMergeCommitMessage,
       allow_auto_merge: g.autoMergeAllowed,
       delete_branch_on_merge: g.deleteBranchOnMerge,
     });
@@ -89,12 +84,8 @@ if (token && r.allow_squash_merge === undefined) {
 console.log("General");
 check("wiki", r.has_wiki, false);
 check("discussions", r.has_discussions, false);
-console.log("Pull requests (one-line commits: squash with PR title only)");
-check("allow merge commits", r.allow_merge_commit, false);
-check("allow squash merging", r.allow_squash_merge, true);
-check("allow rebase merging", r.allow_rebase_merge, false);
-check("squash commit title", r.squash_merge_commit_title, "PR_TITLE");
-check("squash commit message", r.squash_merge_commit_message, "BLANK");
+// All merge methods are fine (multi-line commits from merged PRs are OK).
+console.log("Pull requests");
 check("allow auto-merge", r.allow_auto_merge, false);
 check("delete head branches", r.delete_branch_on_merge, true);
 
