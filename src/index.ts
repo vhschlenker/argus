@@ -92,7 +92,14 @@ app.post("/mcp", requireAuth, async (req, res) => {
   }
 });
 
-app.listen(config.port, () => {
+// Express 5 hands startup errors (e.g. EADDRINUSE) to this callback instead
+// of throwing; without the check the process would log "listening" with no
+// socket. Express 4 never passes an error here and crashes on its own.
+app.listen(config.port, (error?: Error) => {
+  if (error) {
+    console.error(`argus: refusing to start, cannot listen on port ${config.port}: ${error.message}`);
+    process.exit(1);
+  }
   console.log(
     JSON.stringify({
       ts: new Date().toISOString(),
