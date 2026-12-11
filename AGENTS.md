@@ -44,12 +44,12 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 
 **Redaction, blocklist, allowlist**
 - Redaction is heuristic: over-redacting is fine, under-redacting is not. Add a test for every gap. Identifier keys (`id`, `*Id`, `name`, `alias`, domains) skip the value heuristics so the model can reuse IDs — don't widen that to keys that could hold secrets.
-- Not blocklisted, covered only by redaction — spot-check these first: `/org/{orgId}/idp` (clientSecret, JSON in `apiConfig`), `/invitations`, `/logs/request` (captured headers), `/alert-rule/{id}` (webhooks), `/ai-providers`; TrueNAS `app_config`.
+- Not blocklisted, covered only by redaction — spot-check these first: `/org/{orgId}/idp` (clientSecret, JSON in `apiConfig`), `/invitations`, `/logs/request` (captured headers), `/alert-rule/{id}` (webhooks), `/event-streaming-destination` (export targets, auth headers), `/ai-providers`; TrueNAS `app_config`.
 - Blocklist matching lowercases and collapses `//` (Pangolin's router is case-insensitive); `%` is rejected. `PANGOLIN_BLOCKLIST_EXTRA` patterns must be lowercase.
 - After regenerating the allowlist, read each new endpoint's spec description, not just its path (that's how `/virtual-api-key/{id}`, which returns a decrypted secret, was found).
 
 **Tools**
-- Public resources (`/resource/{id}`) and private resources (`/private-resource/{siteResourceId}`, "site resources") are separate endpoints with separate ID spaces; `pangolin_list_resources` returns public ones only. Tool descriptions must point the model to the right family, or it guesses IDs on the wrong endpoint.
+- Public resources (`/resource/{id}`) and private resources (`/private-resource/{siteResourceId}`, "site resources") are separate endpoints with separate ID spaces; `pangolin_list_resources` returns public ones only. The same split applies to logs (request log = public, connection log = private). Tool descriptions must point the model to the right family, or it guesses IDs on the wrong endpoint. Lists are paginated (20 per page by default); the `paging` description tells the model to check `pagination.total`.
 - Adding a Pangolin tool: one `server.tool` call in `src/tools.ts` plus one `TOOL_PATHS` entry in `test/tools.test.ts` (drives tool-set, path and spec-parameter checks). Param names mirror the spec.
 - TrueNAS tools: `TRUENAS_TOOLS` (offered) vs `EXCLUDED_TOOLS` (with reasons: raw-text secret risk, or not audit-relevant). After an `@truenas/mcp` upgrade the test fails until every new tool is placed in one list — judge from the tool's description. Tool definitions cost model context (~45k tokens for the current list).
 

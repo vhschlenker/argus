@@ -15,12 +15,17 @@ import { redactString } from "./redaction.js";
 // Parameter fragments shared by several tools, named as in the spec.
 const resourceId = z.number().int().positive().describe("Resource ID");
 const paging = {
-  page: z.number().int().min(1).optional().describe("Page number"),
-  pageSize: z.number().int().min(1).optional().describe("Results per page"),
+  page: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Page number. Results are paginated (20 per page by default): if data.pagination.total exceeds the items returned, fetch the next pages or raise pageSize before concluding anything about the full list"),
+  pageSize: z.number().int().min(1).optional().describe("Results per page (default 20)"),
   query: z.string().optional().describe("Search filter"),
 };
 const limitOffset = {
-  limit: z.string().optional().describe("Maximum number of results (default 1000)"),
+  limit: z.string().optional().describe("Maximum number of results (default 1000; compare with data.pagination.total)"),
   offset: z.string().optional().describe("Offset into the result list"),
 };
 const timeRange = {
@@ -125,9 +130,44 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_get_access_logs",
-    "Read the access log of an organization (recent connections to resources). Useful for security audits. Read-only.",
+    "Read the access log of an organization: access decisions (granted or denied) on public and private resources, with actor, IP, country and user agent. HTTP requests: pangolin_get_request_logs; VPN connections: pangolin_get_connection_logs. Read-only.",
     { ...timeRange, ...limitOffset },
     async (q) => json(`${org}/logs/access`, q),
+  );
+
+  server.tool(
+    "pangolin_get_request_logs",
+    "Read the request audit log of an organization: every HTTP request through the proxy to PUBLIC resources, with allowed/blocked, reason code, actor, IP, location, host and path. The main log for spotting probing, blocked attempts and unexpected access. Private (VPN) traffic: pangolin_get_connection_logs. Read-only.",
+    {
+      ...timeRange,
+      action: z.boolean().optional().describe("true = allowed requests only, false = blocked only"),
+      method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]).optional().describe("Filter by HTTP method"),
+      reason: z.string().optional().describe("Filter by reason code"),
+      resourceId: z.string().optional().describe("Filter by public resource ID"),
+      actor: z.string().optional().describe("Filter by actor name"),
+      location: z.string().optional().describe("Filter by country code"),
+      host: z.string().optional().describe("Filter by host"),
+      path: z.string().optional().describe("Filter by request path"),
+      ...limitOffset,
+    },
+    async (q) => json(`${org}/logs/request`, q),
+  );
+
+  server.tool(
+    "pangolin_get_connection_logs",
+    "Read the connection audit log of an organization: connections through the Pangolin client/VPN to PRIVATE resources, with client, user, site, private resource, protocol and source/destination addresses. Read-only.",
+    {
+      ...timeRange,
+      protocol: z.string().optional().describe("Filter by protocol"),
+      sourceAddr: z.string().optional().describe("Filter by source address"),
+      destAddr: z.string().optional().describe("Filter by destination address"),
+      clientId: z.string().optional().describe("Filter by client ID"),
+      siteId: z.string().optional().describe("Filter by site ID"),
+      siteResourceId: z.string().optional().describe("Filter by private (site) resource ID"),
+      userId: z.string().optional().describe("Filter by user ID"),
+      ...limitOffset,
+    },
+    async (q) => json(`${org}/logs/connection`, q),
   );
 
   server.tool(
@@ -223,7 +263,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_read",
-    "Perform a read-only GET against any documented Pangolin Integration API endpoint without a dedicated tool. Useful paths: public resources /resource/{resourceId} (+ /targets, /roles, /users, /policies); private resources /private-resource/{siteResourceId} (+ /roles, /users, /clients); /site/{siteId}; /resource-policy/{resourcePolicyId}; /org/{orgId}/invitations. Public and private resources have separate ID spaces. Only documented GET paths are allowed; secret-returning endpoints are blocked; a 403 means the API key lacks that permission.",
+    "Perform a read-only GET against any documented Pangolin Integration API endpoint without a dedicated tool. Useful paths: public resources /resource/{resourceId} (+ /targets = the backends traffic is forwarded to, /roles, /users, /policies); private resources /private-resource/{siteResourceId} (+ /roles, /users, /clients); redirects /org/{orgId}/redirects (public entry points not in pangolin_list_resources); /site/{siteId}; /resource-policy/{resourcePolicyId}; /org/{orgId}/invitations; /org/{orgId}/health-checks; /org/{orgId}/alert-rules; DNS filtering /org/{orgId}/logs/dns, /role/{roleId}/dns-blocking, /role/{roleId}/client-settings. Public and private resources have separate ID spaces. Only documented GET paths are allowed; secret-returning endpoints are blocked; a 403 means the API key lacks that permission.",
     {
       path: z
         .string()

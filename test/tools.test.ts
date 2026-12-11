@@ -42,6 +42,8 @@ const TOOL_PATHS: Record<string, string> = {
   pangolin_list_users: "/org/{orgId}/users",
   pangolin_list_domains: "/org/{orgId}/domains",
   pangolin_get_access_logs: "/org/{orgId}/logs/access",
+  pangolin_get_request_logs: "/org/{orgId}/logs/request",
+  pangolin_get_connection_logs: "/org/{orgId}/logs/connection",
   pangolin_get_action_logs: "/org/{orgId}/logs/action",
   pangolin_get_ssh_sessions: "/org/{orgId}/logs/ssh",
   pangolin_get_ssh_session_commands: "/org/{orgId}/logs/ssh/{sshSessionLogId}/commands",

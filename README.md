@@ -27,7 +27,7 @@ Optional: put a Traefik IP allowlist in front of the Pangolin API subdomain.
 
 ## Tools (pangolin-audit)
 
-Dedicated tools for sites, public and private resources, rules, roles, users, domains, access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
+Dedicated tools for sites, public and private resources, rules, roles, users, domains, request/connection/access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
 
 Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, site provisioning keys, API keys, access tokens, virtual API keys and single blueprints. Extend with `PANGOLIN_BLOCKLIST_EXTRA` (comma-separated, lowercase regexes).
 
@@ -41,7 +41,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
    |---|---|---|---|
    | Organization | List Users | Get Organization, List Invitations | List Blueprints |
    | Domain | List Organization Domains | | Get Domain, Get DNS Records |
-   | Redirect | | | List Redirects |
+   | Redirect | | List Redirects | |
    | Site | List Sites | | Get Site |
    | Resource | List Resources, List Site Resources, Get Resource Email Whitelist | Get Resource, List Resource Users, List Allowed Resource Roles, Get Site Resource | List Resource mTLS Certificates |
    | Target | | List Targets | |
@@ -122,7 +122,7 @@ In Open WebUI: Admin → Settings → Integrations → External Tool Servers →
 
 Registering isn't enough: enable the two tool servers per chat (Integrations menu in the message input → Tools) or as defaults for the model (Workspace → Models → edit → Tools). Connections without access grants are admin-only in Open WebUI; add grants for other users.
 
-Then do a **redaction spot-check** in the first audit, ideally with a Pangolin that has custom request headers, header auth and an alert webhook configured. These endpoints rely on redaction alone, so check them first: IdP configs, invitations, request logs, alert rules, AI providers, and TrueNAS `app_config`. Look for leaked secrets and for over-redaction (e.g. hostnames shown as `***REDACTED***`).
+Then do a **redaction spot-check** in the first audit, ideally with a Pangolin that has custom request headers, header auth and an alert webhook configured. These endpoints rely on redaction alone, so check them first: IdP configs, invitations, request logs, alert rules, event streaming destinations, AI providers, and TrueNAS `app_config`. Look for leaked secrets and for over-redaction (e.g. hostnames shown as `***REDACTED***`).
 
 ## Example audit prompt
 
