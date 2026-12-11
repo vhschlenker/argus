@@ -343,7 +343,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_read",
-    "Perform a read-only GET against any documented Pangolin Integration API endpoint without a dedicated tool. Useful paths: public resources /resource/{resourceId} (+ /targets = the backends traffic is forwarded to, /roles, /users, /policies); private resources /private-resource/{siteResourceId} (+ /roles, /users, /clients); redirects /org/{orgId}/redirects (public entry points not in pangolin_list_resources); /site/{siteId}; /resource-policy/{resourcePolicyId}; /org/{orgId}/invitations; /org/{orgId}/health-checks; /org/{orgId}/alert-rules; DNS filtering /org/{orgId}/logs/dns, /role/{roleId}/dns-blocking, /role/{roleId}/client-settings. Public and private resources have separate ID spaces. Only documented GET paths are allowed; secret-returning endpoints are blocked; a 403 means the API key lacks that permission.",
+    "Perform a read-only GET against any documented Pangolin Integration API endpoint without a dedicated tool. Useful paths: public resources /resource/{resourceId} (+ /targets = the backends traffic is forwarded to); private resources /private-resource/{siteResourceId}; redirects /org/{orgId}/redirects (public entry points not in pangolin_list_resources); /site/{siteId}; /resource-policy/{resourcePolicyId}; /org/{orgId}/health-checks; /org/{orgId}/alert-rules; DNS filtering /org/{orgId}/logs/dns, /role/{roleId}/dns-blocking, /role/{roleId}/client-settings. Public and private resources have separate ID spaces. Only documented GET paths are allowed; secret-returning endpoints are blocked; a 403 means the API key lacks that permission.",
     {
       path: z
         .string()

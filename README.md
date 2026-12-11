@@ -43,7 +43,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
    | Domain | List Organization Domains | | Get Domain, Get DNS Records |
    | Redirect | | List Redirects | |
    | Site | List Sites | | Get Site |
-   | Resource | List Resources, List Site Resources, Get Resource Email Whitelist | Get Resource, List Resource Users, List Allowed Resource Roles, Get Site Resource | List Resource mTLS Certificates |
+   | Resource | List Resources, List Site Resources, Get Resource Email Whitelist, List Resource Users, List Allowed Resource Roles | Get Resource, Get Site Resource | List Resource mTLS Certificates |
    | Target | | List Targets | |
    | Role | List Roles | | Get Role |
    | Resource Session | List Resource Sessions | | |
@@ -56,7 +56,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
    | Alert Rule | | | List Alert Rules, Get Alert Rule (if you use alerts) |
    | AI Provider | | | List AI Providers (if you use the AI gateway) |
 
-   Never tick: anything else in the Access Token section, the Site Provisioning Key and Virtual API Key sections, Get Blueprint, Regenerate Credentials, Invite User, or anything that creates, changes or deletes (Create, Update, Delete, Set, Add, Remove, Apply, Restart, Revoke, Generate, Attach, Detach, Archive, Block). Leave all other sections empty. The logs, resource policies and resource sessions need a Pangolin Enterprise license.
+   Never tick: anything else in the Access Token section, the Site Provisioning Key and Virtual API Key sections, Get Blueprint, Regenerate Credentials, Invite User, or anything that creates, changes or deletes (Create, Update, Delete, Set, Add, Remove, Apply, Restart, Revoke, Generate, Attach, Detach, Archive, Block). Leave all other sections empty. The logs, resource policies and resource sessions need a Pangolin Enterprise license. The permissions behind a resource's combined policies (`pangolin_get_resource_access`) and a private resource's clients aren't named in the API spec: if those return 403, look for the matching Get/List entry in the Resource and Resource Policy sections.
 3. Note the organization ID from the dashboard URL (`/<orgId>/settings/…`) for `PANGOLIN_ORG_ID`, then test the key:
    ```sh
    curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer KEY" https://api.<domain>/v1/org/<orgId>/sites     # 200
