@@ -27,7 +27,7 @@ Optional: put a Traefik IP allowlist in front of the Pangolin API subdomain.
 
 ## Tools (pangolin-audit)
 
-Dedicated tools for orgs, sites, resources, rules, roles, users, domains, access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
+Dedicated tools for sites, resources, rules, roles, users, domains, access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
 
 Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, site provisioning keys, API keys, access tokens, virtual API keys and single blueprints. Extend with `PANGOLIN_BLOCKLIST_EXTRA` (comma-separated, lowercase regexes).
 
@@ -35,7 +35,8 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 
 **Pangolin**
 1. Enable the Integration API (`config/config.yml`: `flags: enable_integration_api: true`, port 3003, routed on an api subdomain).
-2. Create an **Organization API key** with only read-only operations. Test: `curl -H "Authorization: Bearer KEY" https://api.<domain>/v1/orgs`
+2. Create an **Organization API key**. Untick every "Allow All" and tick only: List Users, List Sites, List Resources, Get Resource Email Whitelist, List Resource Rules, List Resource Policies, List Roles, List Organization Domains, List Clients, Export Logs, View Logs (all read-only, despite "Export"). Never grant anything for API keys, access tokens, provisioning keys, virtual API keys or blueprints.
+3. Note the organization ID from the dashboard URL (`/<orgId>/settings/…`) for `PANGOLIN_ORG_ID`. Test the key: `curl -H "Authorization: Bearer KEY" https://api.<domain>/v1/org/<orgId>/sites` must succeed, and `…/v1/org/<orgId>/api-keys` must return 403.
 
 **TrueNAS**
 1. Create user `audit-ro` with the **Read-Only Administrator** role.
@@ -87,7 +88,7 @@ Then do a **redaction spot-check** in the first audit, ideally with a Pangolin t
 
 ## Example audit prompt
 
-> You are auditing my homelab perimeter and storage. Using the pangolin-audit tools, enumerate orgs, sites, resources, rules, roles and users, and check for publicly exposed resources without auth, overly permissive rules, admin-role creep, disabled resources still routed and unusual access-log entries. Then use the TrueNAS tools to report pool health, disk state, services, and risky users or shares. Do not attempt any change. Summarize findings with severity ratings.
+> You are auditing my homelab perimeter and storage. Using the pangolin-audit tools, enumerate sites, resources, rules, roles and users, and check for publicly exposed resources without auth, overly permissive rules, admin-role creep, disabled resources still routed and unusual access-log entries. Then use the TrueNAS tools to report pool health, disk state, services, and risky users or shares. Do not attempt any change. Summarize findings with severity ratings.
 
 ## Caveats
 

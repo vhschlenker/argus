@@ -64,7 +64,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - "Cancelled" runs on main after quick successive pushes are concurrency queueing; check the newest run.
 
 **Deployment**
-- Pangolin API key: grant only the list/get operations the tools need (12: List Organizations/Sites/Resources/Resource Rules/Resource Policies/Roles/Users/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints (API keys, access tokens, provisioning keys, virtual keys, Get Blueprint, Create Site/Client).
+- Pangolin API key: grant only the 11 read operations the tools need (List Users/Sites/Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
 - The user's Pangolin spec matched the vendored one byte for byte on 2026-12-11; re-compare after Pangolin upgrades.
 - TrueNAS app networks: `ix-<app>_default` usually, but always check `docker network ls | grep openwebui`.
 - The TrueNAS Custom App YAML editor doesn't interpolate `${VAR}` (hence `deploy/truenas-custom-app.yml.example`).
