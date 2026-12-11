@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -109,8 +109,14 @@ describe("generated config against the real truenas-mcp", () => {
       TRUENAS_MCP_CONFIG: join(dir, "config.json"),
     };
     const { path } = writeTrueNasConfig(env);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(readFileSync(path, "utf8")).not.toContain(KEY);
+    // One file descriptor for both checks (no stat-then-read race; CodeQL js/file-system-race).
+    const fd = openSync(path, "r");
+    try {
+      expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+      expect(readFileSync(fd, "utf8")).not.toContain(KEY);
+    } finally {
+      closeSync(fd);
+    }
 
     const child = spawn(process.execPath, ["node_modules/.bin/truenas-mcp"], {
       env: { PATH: process.env.PATH, HOME: dir, ...env },
