@@ -20,7 +20,7 @@ Open WebUI
 | Writes to Pangolin | Impossible: the client only ever sends GET. The org API key is also limited to read-only operations. |
 | Pangolin secrets | Three layers: an **allowlist** generated from the vendored API spec (undocumented endpoints are refused), a **blocklist** of secret-returning endpoints, and **redaction** of secret-looking keys, header values, credentials in URLs and long tokens in every response. |
 | Writes to TrueNAS | The `audit-ro` user has READONLY_ADMIN (all read roles, no write roles), and the generated truenas-mcp config is `readOnly` with a reviewed list of 51 read tools. READONLY_ADMIN can read a lot (including file data), so treat its API key as sensitive. |
-| Access to the tool servers | Both require a Bearer token. pangolin-audit refuses to start with a missing, short (< 32 chars) or placeholder token. No ports are published; both are reachable only from the Open WebUI network. |
+| Access to the tool servers | Both require a Bearer token, and both refuse to start with a missing, short (< 32 chars) or placeholder token. No ports are published; both are reachable only from the Open WebUI network. |
 | Audit trail | JSON logs of every call via `docker logs`. |
 
 Optional: put a Traefik IP allowlist in front of the Pangolin API subdomain.
@@ -86,9 +86,22 @@ docker network ls | grep openwebui   # set OPENWEBUI_NETWORK to the real name
 docker compose up -d                 # pulls ghcr.io/vhschlenker/argus
 ```
 
-**Path 2: Apps → Discover → Custom App → Install via YAML**
+**Path 2: Apps → Discover → Custom App (managed in the Apps UI)**
 
-Paste `deploy/truenas-custom-app.yml.example` with every `__PLACEHOLDER__` replaced. The YAML editor doesn't substitute `${VAR}`, so values are inline, and the secrets end up in the app configuration rather than a file. Replace the token placeholders yourself; only Path 1 checks them.
+The YAML holds no secrets: each container reads its settings from its own file, so TrueNAS's app config, version history and snapshots only contain file paths, and the Pangolin container never sees the TrueNAS key (or vice versa).
+
+1. Pick a directory on a dataset you don't replicate off-box (or an encrypted one), e.g. `/mnt/<pool>/apps/argus`, and create the two files root-only:
+   ```sh
+   D=/mnt/<pool>/apps/argus
+   sudo install -d -m 700 "$D" && sudo install -m 600 /dev/null "$D/pangolin.env" && sudo install -m 600 /dev/null "$D/truenas.env"
+   sudo nano "$D/pangolin.env"   # content: deploy/pangolin.env.example, filled in
+   sudo nano "$D/truenas.env"    # content: deploy/truenas.env.example, filled in
+   ```
+   Generate the two bearer tokens with `openssl rand -hex 32` (a different one in each file).
+2. Apps → Discover → Custom App → Install via YAML: paste `deploy/truenas-custom-app.yml.example` and replace `__ARGUS_SECRETS_DIR__` (your directory) and `__OPENWEBUI_NETWORK_NAME__`. TrueNAS validates it on save; a missing env file is reported there.
+3. Both containers check their settings at startup and refuse to start on anything missing or weak (including the gateway token); the reason is in the app's logs.
+
+To change a value later, edit the file and **Stop + Start** the app (or Redeploy): that recreates the containers, which re-reads the files. A plain restart would keep the old values.
 
 The Open WebUI network is usually `ix-openwebui_default`, but check with `docker network ls`: with the wrong name, the containers simply can't reach each other.
 
@@ -105,7 +118,7 @@ In Open WebUI: Admin → Settings → Integrations → External Tool Servers →
 | Connection | URL | Key |
 |---|---|---|
 | Pangolin audit | `http://pangolin-audit:8001/mcp` | `AUDIT_TOKEN` |
-| TrueNAS | `http://truenas-mcp:8000/mcp` | `TRUENAS_AUDIT_TOKEN` |
+| TrueNAS | `http://truenas-mcp:8000/mcp` | `TRUENAS_AUDIT_TOKEN` (Path 1) / `SUPERGATEWAY_API_KEY` in `truenas.env` (Path 2) |
 | Pangolin docs | `https://docs.pangolin.net/mcp` | none |
 
 Then do a **redaction spot-check** in the first audit, ideally with a Pangolin that has custom request headers, header auth and an alert webhook configured. These endpoints rely on redaction alone, so check them first: IdP configs, invitations, request logs, alert rules, AI providers, and TrueNAS `app_config`. Look for leaked secrets and for over-redaction (e.g. hostnames shown as `***REDACTED***`).

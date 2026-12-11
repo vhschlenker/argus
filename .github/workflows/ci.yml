@@ -100,6 +100,24 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
+      # The TrueNAS Custom App template must stay valid and keep its secrets in
+      # the env files: render it the way TrueNAS validates it.
+      - name: Validate Custom App template
+        run: |
+          d="$(mktemp -d)"
+          cp deploy/pangolin.env.example "$d/pangolin.env"
+          cp deploy/truenas.env.example "$d/truenas.env"
+          sed -e "s#__ARGUS_SECRETS_DIR__#$d#g" -e "s#__OPENWEBUI_NETWORK_NAME__#argus-ci#g" \
+            deploy/truenas-custom-app.yml.example > "$d/app.yml"
+          docker compose -f "$d/app.yml" config > "$d/rendered.yml"
+          if grep -q "__" "$d/rendered.yml"; then echo "unreplaced placeholder"; exit 1; fi
+          docker compose -f "$d/app.yml" config --format json | node -e '
+            const c = JSON.parse(require("fs").readFileSync(0, "utf8")).services;
+            const pa = Object.keys(c["pangolin-audit"].environment), tn = Object.keys(c["truenas-mcp"].environment);
+            const ok = pa.includes("AUDIT_TOKEN") && tn.includes("SUPERGATEWAY_API_KEY") &&
+              !pa.some((k) => k.startsWith("TRUENAS") || k === "SUPERGATEWAY_API_KEY") && !tn.some((k) => k.startsWith("PANGOLIN"));
+            if (!ok) { console.error("env_file wiring wrong", pa, tn); process.exit(1); }
+            console.log("ok: each service gets only its own settings");'
       - name: Container logs
         if: failure()
         run: docker compose logs --no-color

@@ -1,18 +1,12 @@
 # Ready-to-paste variant for TrueNAS 25.10: Apps -> Discover -> Custom App ->
-# Install via YAML. The UI does NOT support ${VAR} interpolation, so replace
-# every __PLACEHOLDER__ below with the real value before installing.
-# The placeholder tokens are public (this file is in the repo): pangolin-audit
-# refuses to start with one, but supergateway (truenas-mcp) would accept it,
-# so replacing SUPERGATEWAY_API_KEY is on you.
+# Install via YAML. Replace the two __PLACEHOLDER__s, nothing else.
 #
-# Differences from docker-compose.yml (which is for the SSH + .env path):
-#   - no build: section, image is pulled from GHCR (CI must have built it)
-#   - no ${VAR} interpolation: values are inline
-#   - OPENWEBUI_NETWORK is baked into the external network name directly
-#
-# Secrets entered here are stored in TrueNAS' app configuration. If you prefer
-# them on the filesystem instead, use the SSH path (docker compose + .env)
-# or the compose 'include:' feature pointing at files in a dataset.
+# This YAML holds NO secrets: each service reads its settings from its own
+# env file on a dataset (see deploy/*.env.example and the README), so TrueNAS
+# stores only these references in its app config, version history and
+# snapshots. Create both files BEFORE installing: TrueNAS validates the YAML
+# with `docker compose config`, which fails if an env file is missing.
+# Two files, so the Pangolin container never sees the TrueNAS key and vice versa.
 
 name: argus
 
@@ -21,11 +15,7 @@ services:
     image: ghcr.io/vhschlenker/argus:latest
     restart: unless-stopped
     command: ["node", "dist/index.js"]
-    environment:
-      PANGOLIN_API_URL: __PANGOLIN_API_URL_SCHEME_HOST_NO_PATH__
-      PANGOLIN_API_KEY: __PANGOLIN_ORG_API_KEY_READ_ONLY__
-      PANGOLIN_ORG_ID: __PANGOLIN_ORG_ID_FROM_DASHBOARD_URL__
-      AUDIT_TOKEN: __GENERATE_WITH_openssl_rand_hex_32__
+    env_file: __ARGUS_SECRETS_DIR__/pangolin.env
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -58,19 +48,11 @@ services:
         --stateful
         --sessionTimeout 600000
         --logFormat json
+    # TRUENAS_* settings and SUPERGATEWAY_API_KEY; the container refuses to
+    # start if that key is missing, short or a placeholder.
+    env_file: __ARGUS_SECRETS_DIR__/truenas.env
     environment:
-      # The NAS itself, as reachable from the container (LAN IP or DNS name).
-      TRUENAS_URL: https://__TRUENAS_HOST__
-      TRUENAS_API_KEY: __AUDIT_RO_USER_LINKED_API_KEY__
-      TRUENAS_USERNAME: audit-ro
-      # SHA-256 fingerprint of the NAS's TLS certificate (see README); leave
-      # empty only if the certificate is CA-signed.
-      TRUENAS_TLS_FINGERPRINT: "__TLS_SHA256_FINGERPRINT__"
       TRUENAS_MCP_CONFIG: /tmp/truenas-mcp/config.json
-      # Bearer token Open WebUI must present (supergateway's env twin of
-      # --apiKey, kept out of the process command line). Never leave it unset:
-      # without it the gateway runs unauthenticated.
-      SUPERGATEWAY_API_KEY: __GENERATE_WITH_openssl_rand_hex_32__
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -82,6 +64,5 @@ services:
 networks:
   openwebui:
     external: true
-    # Verify on the box with: docker network ls | grep openwebui
-    # Recent TrueNAS app versions may use ix-openwebui-default (dash) instead.
+    # Usually ix-openwebui_default; check with: docker network ls | grep openwebui
     name: __OPENWEBUI_NETWORK_NAME__

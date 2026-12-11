@@ -40,7 +40,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - Launch MCPs via `/app/node_modules/.bin/…`, never `npx -y` (could fetch an unpinned version).
 - `@truenas/mcp` reads only its JSON config file (`TRUENAS_MCP_CONFIG`), never `TRUENAS_URL`/`TRUENAS_API_KEY` directly. Its docs are in `node_modules/@truenas/mcp/README.md`; tool definitions in `@truenas/mcp-base`.
 - supergateway's key comes from `SUPERGATEWAY_API_KEY` (env, not argv — argv is visible in `ps`). Unset means no auth; the compose `:?` guard prevents that.
-- pangolin-audit refuses `AUDIT_TOKEN` < 32 chars or `__PLACEHOLDER__`-shaped; for `TRUENAS_AUDIT_TOKEN` only `verify-env.mjs` checks.
+- Both containers refuse weak tokens at startup: pangolin-audit checks `AUDIT_TOKEN`, `dist/truenas-config.js` checks `SUPERGATEWAY_API_KEY` (unset would mean an unauthenticated gateway).
 - TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed.
 - Express 5 passes `app.listen` errors to the callback; `src/index.ts` must keep exiting on them.
 - Healthchecks use `node -e fetch(...)` (no curl in the image).
@@ -68,7 +68,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
 - The user's Pangolin spec matched the vendored one byte for byte on 2026-12-11; re-compare after Pangolin upgrades.
 - TrueNAS app networks: `ix-<app>_default` usually, but always check `docker network ls | grep openwebui`.
-- The TrueNAS Custom App YAML editor doesn't interpolate `${VAR}` (hence `deploy/truenas-custom-app.yml.example`).
+- Custom App path: the YAML holds no secrets, only `env_file` paths to `pangolin.env`/`truenas.env` (one per container, root-only files). TrueNAS stores the YAML verbatim and validates it with `docker compose config`; Stop+Start recreates the containers (re-reads env files). CI validates the template and the per-container env split.
 
 **Dev machine**
 - No Docker, no `gh`. To run `ci-smoke.sh` locally, start both servers directly and put a small `docker` shim on PATH (npm-absence and `/proc` checks are only meaningful in CI).
