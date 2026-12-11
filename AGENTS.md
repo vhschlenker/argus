@@ -10,6 +10,7 @@ Working notes for coding agents on this repository. Read before changing anythin
 - `npm run gen:allowlist` — regenerates `src/allowlist.generated.ts` from the vendored spec. Run after updating the spec; review the diff before committing.
 - `node scripts/verify-env.mjs [envfile] [composefile]` — validates a filled `.env` against docker-compose requirements; exit 0 required before deployment.
 - `sh scripts/smoke.mcp.sh TOKEN [url]` — live MCP handshake test (initialize + tools/list) against a running pangolin-audit.
+- `GITHUB_TOKEN=… node scripts/check-github-settings.mjs` — read-only check of the GitHub repo settings argus relies on (merge methods, Advanced Security, Actions permissions, `main` ruleset); PASS/FAIL per setting. Token: fine-grained, this repo only, Administration: Read-only. Without a token only public settings are checked. Malware alerts and commit comments are UI-only.
 - `sh scripts/ci-smoke.sh` — container smoke test run by CI's `smoke` job after `docker compose up --wait` with `.github/ci/compose.smoke.yml` (reads tokens from `./.env`). Needs Docker, so CI-only on the dev machine.
 
 ## Commit conventions (explicit user requirement)
