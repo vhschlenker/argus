@@ -3,6 +3,13 @@ import { z } from "zod";
 import type { ArgusConfig } from "./config.js";
 import { pangolinGet, PangolinClientError, type QueryValue } from "./pangolin.js";
 import { redactString } from "./redaction.js";
+import {
+  GROUP_BY,
+  REASON_TABLE,
+  SUMMARY_MAX_ENTRIES,
+  slimRequestLog,
+  summarizeRequestLog,
+} from "./request-log.js";
 
 /**
  * Read-only audit tool surface for the Pangolin Integration API.
@@ -46,9 +53,13 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
   const get = (path: string, query?: Record<string, QueryValue>) =>
     pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
   const text = (body: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] });
-  const json = async (path: string, query?: Record<string, QueryValue>) => {
+  const json = async (
+    path: string,
+    query?: Record<string, QueryValue>,
+    shape: (body: unknown) => unknown = (body) => body,
+  ) => {
     try {
-      return text(await get(path, query));
+      return text(shape(await get(path, query)));
     } catch (error) {
       return errorResult(error);
     }
@@ -205,27 +216,62 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
     async (q) => json(`${org}/logs/access`, q),
   );
 
+  // Filters shared by the raw request log and its summary (spec names).
+  const requestLogFilters = {
+    ...timeRange,
+    action: z.boolean().optional().describe("true = allowed requests only, false = blocked only"),
+    method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]).optional().describe("Filter by HTTP method"),
+    reason: z.string().optional().describe("Filter by reason code (numeric, e.g. 299)"),
+    resourceId: z.string().optional().describe("Filter by public resource ID (from pangolin_list_resources)"),
+    actor: z.string().optional().describe("Filter by actor name"),
+    location: z.string().optional().describe("Filter by country code"),
+    host: z.string().optional().describe("Filter by host (exact match)"),
+    path: z.string().optional().describe("Filter by request path (exact match, no wildcards)"),
+    ip: z.string().optional().describe("Filter by client IP; comma-separated for several"),
+  };
+  const requestLogNotes =
+    `Reason codes: ${REASON_TABLE}. User agent and request headers are not recorded by Pangolin. Filters match exactly (no wildcards).`;
+
   server.tool(
     "pangolin_get_request_logs",
-    "Read the request audit log of an organization: every HTTP request through the proxy to PUBLIC resources, with allowed/blocked, reason code, actor, IP, location, host and path. The main log for spotting probing, blocked attempts and unexpected access. Private (VPN) traffic: pangolin_get_connection_logs. Read-only.",
+    `Read raw entries of the request audit log of an organization: every HTTP request through the proxy to PUBLIC resources, with allowed/blocked, reason, actor, IP, location, host and path (long paths truncated). For questions over many entries ("what happened this week", "who is probing") use pangolin_summarize_request_logs first, then read raw entries for the IPs, paths or resources that stand out. Newest first; when paging with offset, pass a fixed timeEnd so new entries don't shift the pages. ${requestLogNotes} Private (VPN) traffic: pangolin_get_connection_logs. Read-only.`,
     {
-      ...timeRange,
-      action: z.boolean().optional().describe("true = allowed requests only, false = blocked only"),
-      method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]).optional().describe("Filter by HTTP method"),
-      reason: z.string().optional().describe("Filter by reason code"),
-      resourceId: z.string().optional().describe("Filter by public resource ID"),
-      actor: z.string().optional().describe("Filter by actor name"),
-      location: z.string().optional().describe("Filter by country code"),
-      host: z.string().optional().describe("Filter by host"),
-      path: z.string().optional().describe("Filter by request path"),
-      ...limitOffset,
+      ...requestLogFilters,
+      limit: z.string().optional().describe("Maximum number of entries (default 1000; compare with data.pagination.total, and summarize or narrow the filters instead of paging through thousands)"),
+      offset: limitOffset.offset,
     },
-    async (q) => json(`${org}/logs/request`, q),
+    async (q) => json(`${org}/logs/request`, q, slimRequestLog),
+  );
+
+  server.tool(
+    "pangolin_summarize_request_logs",
+    `Aggregate the request audit log (PUBLIC resources) in one call: groups entries by ip, location, resource, host, path, reason, actor, method or day, with count, blocked count, first/last seen, reasons and the top IPs/locations/resources/hosts/paths per group. Repeated scanner hits collapse into one row. Scans up to ${SUMMARY_MAX_ENTRIES} of the newest matching entries; if "complete" is false, narrow the time range or filters. ${requestLogNotes} Read-only.`,
+    {
+      ...requestLogFilters,
+      groupBy: z.enum(GROUP_BY).optional().describe('Dimension to group by (default "ip"; "day" gives a per-day timeline)'),
+      top: z.number().int().min(1).max(100).optional().describe("Number of groups to return, largest first (default 20; ignored for day)"),
+    },
+    async ({ groupBy = "ip", top = 20, timeStart, timeEnd, ...filters }) => {
+      // Pin the window so every page queries the same range.
+      const end = timeEnd ?? new Date().toISOString();
+      const start = timeStart ?? new Date(Date.parse(end) - 7 * 24 * 3600 * 1000).toISOString();
+      try {
+        const summary = await summarizeRequestLog(
+          (limit, offset) =>
+            get(`${org}/logs/request`, { ...filters, timeStart: start, timeEnd: end, limit: String(limit), offset: String(offset) }),
+          groupBy,
+          top,
+        );
+        return text({ timeStart: start, timeEnd: end, ...summary });
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
   );
 
   server.tool(
     "pangolin_get_request_analytics",
-    "Overview of the request log before reading raw entries: total and blocked requests, allowed/blocked per day, requests per country. Read-only.",
+    "Quick totals for the request log: total and blocked requests, allowed/blocked per day, requests per country. For per-IP, per-path or per-resource breakdowns use pangolin_summarize_request_logs. Read-only.",
     {
       ...timeRange,
       resourceId: z.string().optional().describe("Limit to one public resource ID"),

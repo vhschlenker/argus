@@ -51,6 +51,7 @@ const TOOL_PATHS: Record<string, string> = {
   pangolin_list_domains: "/org/{orgId}/domains",
   pangolin_get_access_logs: "/org/{orgId}/logs/access",
   pangolin_get_request_logs: "/org/{orgId}/logs/request",
+  pangolin_summarize_request_logs: "/org/{orgId}/logs/request",
   pangolin_get_connection_logs: "/org/{orgId}/logs/connection",
   pangolin_get_action_logs: "/org/{orgId}/logs/action",
   pangolin_get_ssh_sessions: "/org/{orgId}/logs/ssh",
@@ -60,6 +61,8 @@ const TOOL_PATHS: Record<string, string> = {
   pangolin_list_resource_policies: "/org/{orgId}/resource-policies",
   pangolin_get_resource_whitelist: "/resource/{resourceId}/whitelist",
 };
+// Tool parameters handled in argus, not sent upstream.
+const LOCAL_PARAMS: Record<string, string[]> = { pangolin_summarize_request_logs: ["groupBy", "top"] };
 // orgId comes from the config ("home"), not from the tool call.
 const PATH_PARAMS: Record<string, string | number> = { orgId: "home", resourceId: 12, sshSessionLogId: 42 };
 
@@ -176,6 +179,7 @@ describe("tool parameters match the vendored spec", () => {
     expect(op, `spec has no GET ${path}`).toBeDefined();
     const params = new Map((op!.parameters ?? []).map((p) => [p.name, p]));
     for (const [name, schema] of Object.entries(schemas.get(tool)!)) {
+      if (LOCAL_PARAMS[tool]?.includes(name)) continue;
       const param = params.get(name);
       expect(param, `${tool}: '${name}' is not a parameter of GET ${path}`).toBeDefined();
       expect(param!.in, `${tool}: '${name}' location`).toBe(path.includes(`{${name}}`) ? "path" : "query");
