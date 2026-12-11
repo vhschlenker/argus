@@ -131,7 +131,8 @@ Then do a **redaction spot-check** in the first audit, ideally with a Pangolin t
 - **Prompt injection:** logs, names, headers and SSH commands are text outsiders can influence, and it reaches the model. Since every tool is read-only, the worst case is a misleading report, not a change to your systems. Treat conclusions as leads and confirm important findings in the Pangolin/TrueNAS UIs.
 - **TrueNAS output isn't redacted by argus.** Its tools name the fields they return and withhold secrets; the ones that pass raw text through (app/VM logs, VM console) aren't offered. `app_config` only withholds what an app's form marks private.
 - **One NAS login per chat turn** that uses TrueNAS tools (one MCP session per turn); idle sessions close after 10 minutes.
-- `@truenas/mcp` is an early alpha, pinned exactly. Upgrade deliberately.
+- `@truenas/mcp` is an early alpha, pinned exactly. Upgrade deliberately. Its certificate pinning doesn't work on Node 26 yet, so the image runs it on a bundled Node 24 binary.
+- **A pinned certificate must be updated when it changes:** when TrueNAS renews or replaces its certificate, read the new fingerprint and update `TRUENAS_TLS_FINGERPRINT`, or the TrueNAS tools stop connecting ("certificate has changed" in the logs). A CA-signed certificate on the NAS avoids this (no pin needed).
 
 ## Development
 

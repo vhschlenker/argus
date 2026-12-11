@@ -20,7 +20,7 @@ Working notes for coding agents. Read before changing anything.
 ## Architecture decisions (don't relitigate without asking)
 
 - TypeScript end-to-end, least self-written code. TrueNAS side: official `@truenas/mcp` (pinned exactly, 0.x alpha — upgrade deliberately) behind supergateway; the only first-party code there is `src/truenas-config.ts`, which generates truenas-mcp's config file.
-- One image (`ghcr.io/vhschlenker/argus`, `node:26-alpine`, pinned by digest), two containers. Don't merge them (failure isolation). Node 26 baseline.
+- One image (`ghcr.io/vhschlenker/argus`, `node:26-alpine`, pinned by digest), two containers. Don't merge them (failure isolation). Node 26 baseline, with one exception (user decision 2026-12-11): the truenas-mcp process runs on a Node 24 binary (`node24` stage) because `@truenas/mcp` (≤ 0.1.12, undici 7) refuses certificate pinning under Node 26's undici 8. Remove the exception once upstream fixes it or the NAS has a CA-signed cert (then no pin is needed).
 - Pangolin client is hand-written and GET-only (`src/pangolin.ts`); never add other methods. The vendored spec is the source of truth; paths are relative to `/v1` (`API_PREFIX`).
 - Defense in depth for Pangolin: spec-generated allowlist AND blocklist AND redaction. Anything that lets a secret reach a tool response is a security bug.
 - TrueNAS: `audit-ro` user with READONLY_ADMIN (broad read access: treat its key as sensitive), plus `readOnly: true` and a reviewed tool allowlist in the generated config.
@@ -41,7 +41,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - `@truenas/mcp` reads only its JSON config file (`TRUENAS_MCP_CONFIG`), never `TRUENAS_URL`/`TRUENAS_API_KEY` directly. Its docs are in `node_modules/@truenas/mcp/README.md`; tool definitions in `@truenas/mcp-base`.
 - supergateway's key comes from `SUPERGATEWAY_API_KEY` (env, not argv — argv is visible in `ps`). Unset means no auth; the compose `:?` guard prevents that.
 - Both containers refuse weak tokens at startup: pangolin-audit checks `AUDIT_TOKEN`, `dist/truenas-config.js` checks `SUPERGATEWAY_API_KEY` (unset would mean an unauthenticated gateway).
-- TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed.
+- TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed. The pin breaks whenever the NAS cert is renewed (the user's expires 2027-02-12): update the fingerprint then. CI runs with a pin, so the Node-26 pinning bug can't come back unnoticed.
 - Express 5 passes `app.listen` errors to the callback; `src/index.ts` must keep exiting on them.
 - Healthchecks use `node -e fetch(...)` (no curl in the image).
 
