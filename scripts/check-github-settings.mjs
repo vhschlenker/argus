@@ -2,15 +2,32 @@
 // Checks the GitHub repository settings argus relies on (see AGENTS.md) via
 // the REST API, read-only. Prints PASS/FAIL per setting; exit 1 on any FAIL.
 //
-//   GITHUB_TOKEN=<token> node scripts/check-github-settings.mjs [owner/repo]
+//   node scripts/check-github-settings.mjs [owner/repo]
 //
-// Token: fine-grained, this repository only, Repository permissions
-// "Administration: Read-only" (Metadata is implied). Without a token only the
-// publicly visible settings are checked. The token is never printed.
+// Token: read from GITHUB_TOKEN, else from the file GITHUB_TOKEN_FILE (default
+// ~/.config/argus/github-token, chmod 600). Never pass it on a command line
+// that gets logged. Fine-grained, this repository only, all Read-only:
+// Administration (settings); optional, for the findings section: Actions,
+// Code scanning alerts, Dependabot alerts, Secret scanning alerts, Repository
+// security advisories. Without a token only public data is checked. The token
+// is never printed.
 // Not exposed by the API, check in the UI: Malware alerts, commit comments.
 
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 const repo = process.argv[2] ?? "vhschlenker/argus";
-const token = process.env.GITHUB_TOKEN?.trim();
+function readToken() {
+  if (process.env.GITHUB_TOKEN?.trim()) return process.env.GITHUB_TOKEN.trim();
+  const file = process.env.GITHUB_TOKEN_FILE ?? join(homedir(), ".config", "argus", "github-token");
+  try {
+    return readFileSync(file, "utf8").trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+const token = readToken();
 const base = `https://api.github.com/repos/${repo}`;
 let failures = 0;
 let unknown = 0;
@@ -96,6 +113,28 @@ const { body: rules } = await api("/rules/branches/main");
 const types = new Set((Array.isArray(rules) ? rules : []).map((x) => x.type));
 check("deletion blocked", types.has("deletion"), true);
 check("force pushes blocked", types.has("non_fast_forward"), true);
+
+console.log("Findings (informational; ?? = permission not granted)");
+async function openCount(label, path) {
+  const res = await api(path);
+  if (res.status !== 200 || !Array.isArray(res.body)) {
+    console.log(`  ??   ${label}: not available (HTTP ${res.status})`);
+    return;
+  }
+  const n = res.body.length;
+  console.log(`  ${n === 0 ? "OK  " : "WARN"} ${label}: ${n}${n === 100 ? "+" : ""} open`);
+}
+if (token) {
+  await openCount("code scanning alerts", "/code-scanning/alerts?state=open&per_page=100");
+  await openCount("Dependabot alerts", "/dependabot/alerts?state=open&per_page=100");
+  await openCount("secret scanning alerts", "/secret-scanning/alerts?state=open&per_page=100");
+  await openCount("private vulnerability reports (triage)", "/security-advisories?state=triage&per_page=100");
+}
+const runs = await api("/actions/runs?branch=main&per_page=4");
+for (const run of runs.body?.workflow_runs ?? []) {
+  const ok = run.conclusion === "success";
+  console.log(`  ${ok ? "OK  " : "WARN"} ${run.name} ${run.head_sha.slice(0, 7)}: ${run.status}/${run.conclusion ?? "-"} (${run.created_at})`);
+}
 
 console.log(`\n${failures} FAIL, ${unknown} not reported. Check in the UI: Malware alerts (Advanced Security), commit comments (General).`);
 process.exit(failures > 0 ? 1 : 0);
