@@ -20,17 +20,16 @@ Working notes for coding agents. Read before changing anything.
 ## Architecture decisions (don't relitigate without asking)
 
 - TypeScript end-to-end, least self-written code. TrueNAS side: official `@truenas/mcp` (pinned exactly, 0.x alpha — upgrade deliberately) behind supergateway; the only first-party code there is `src/truenas-config.ts`, which generates truenas-mcp's config file.
-- One image (`ghcr.io/vhschlenker/argus`, `node:26-alpine`, pinned by digest), two containers. Don't merge them (failure isolation). Node 26 baseline, with one exception (user decision 2026-12-11): the truenas-mcp process runs on a Node 24 binary (`node24` stage) because `@truenas/mcp` (≤ 0.1.12, undici 7) refuses certificate pinning under Node 26's undici 8. Remove the exception once upstream fixes it or the NAS has a CA-signed cert (then no pin is needed).
+- One image (`ghcr.io/vhschlenker/argus`, `node:26-alpine`, pinned by digest), two containers. Don't merge them (failure isolation). Node 26 baseline, with one exception: the truenas-mcp process runs on a Node 24 binary (`node24` stage) because `@truenas/mcp` (≤ 0.1.12, undici 7) refuses certificate pinning under Node 26's undici 8. Remove the exception once upstream fixes it or the NAS has a CA-signed cert (then no pin is needed).
 - Pangolin client is hand-written and GET-only (`src/pangolin.ts`); never add other methods. The vendored spec is the source of truth; paths are relative to `/v1` (`API_PREFIX`).
 - Defense in depth for Pangolin: spec-generated allowlist AND blocklist AND redaction. Anything that lets a secret reach a tool response is a security bug.
 - TrueNAS: `audit-ro` user with READONLY_ADMIN (broad read access: treat its key as sensitive), plus `readOnly: true` and a reviewed tool allowlist in the generated config.
 - supergateway runs `--stateful` (one truenas-mcp process and NAS login per MCP session; Open WebUI opens one session per chat turn).
 - Every tool stays read-only. Tool output contains attacker-influenceable text (logs, names, headers), so never add a tool that writes or calls caller-chosen hosts.
 
-## Status
+## Deployment
 
-Deployed 2026-12-11 on the user's TrueNAS 25.10 as a Custom App (env files in `/mnt/ssdpool/configs/argus`, shared network `argus-owui`); both Open WebUI MCP connections succeed. Pangolin is Enterprise; the NAS uses its self-signed cert (pinned, expires 2027-02-12) on port 8443.
-Not yet verified: tool output from the real Pangolin and NAS, the redaction spot-check, Open WebUI elicitation.
+Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, shared network `argus-owui`, Pangolin Enterprise, NAS reached at its LAN IP on port 8443 with a pinned self-signed certificate.
 
 ## Gotchas
 
@@ -39,7 +38,7 @@ Not yet verified: tool output from the real Pangolin and NAS, the redaction spot
 - `@truenas/mcp` reads only its JSON config file (`TRUENAS_MCP_CONFIG`), never `TRUENAS_URL`/`TRUENAS_API_KEY` directly. Its docs are in `node_modules/@truenas/mcp/README.md`; tool definitions in `@truenas/mcp-base`.
 - supergateway's key comes from `SUPERGATEWAY_API_KEY` (env, not argv — argv is visible in `ps`). Unset means no auth; the compose `:?` guard prevents that.
 - Both containers refuse weak tokens at startup: pangolin-audit checks `AUDIT_TOKEN`, `dist/truenas-config.js` checks `SUPERGATEWAY_API_KEY` (unset would mean an unauthenticated gateway).
-- TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed. The pin breaks whenever the NAS cert is renewed (the user's expires 2027-02-12): update the fingerprint then. CI runs with a pin, so the Node-26 pinning bug can't come back unnoticed.
+- TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed. The pin breaks whenever the NAS cert is renewed: update the fingerprint then. CI runs with a pin, so the Node-26 pinning bug can't come back unnoticed.
 - Express 5 passes `app.listen` errors to the callback; `src/index.ts` must keep exiting on them.
 - Launch logic lives in the image, not in compose: `bin/truenas-gateway` (config generation + supergateway flags) and one `HEALTHCHECK` (`dist/healthcheck.js`, probes `PORT` or 8001/8000) for both containers. Keep the compose files and the Custom App template free of commands, entrypoints and healthchecks so users never have to edit them when the launch changes.
 
@@ -64,7 +63,7 @@ Not yet verified: tool output from the real Pangolin and NAS, the redaction spot
 **Deployment**
 - Pangolin API key: grant only the 11 read operations the tools need (List Users/Sites/Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
 - The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
-- The user's Pangolin spec matched the vendored one byte for byte on 2026-12-11; re-compare after Pangolin upgrades.
+- Re-compare the box's `/v1/openapi.json` with the vendored spec after every Pangolin upgrade.
 - Network: argus and Open WebUI share a dedicated external network (`argus-owui`, created via `docker network create`, joined from the Open WebUI app's Network → Networks field). Never attach to an app's `ix-internal-<app>-*-net`: it's app-owned (created/removed on start/stop), despite the name not a Docker `internal` network.
 - Custom App path: the YAML holds no secrets, only `env_file` paths to `pangolin.env`/`truenas.env` (one per container, root-only files). TrueNAS stores the YAML verbatim and validates it with `docker compose config`; Stop+Start recreates the containers (re-reads env files). CI validates the template and the per-container env split.
 
