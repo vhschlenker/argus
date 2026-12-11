@@ -130,6 +130,7 @@ Then do a **redaction spot-check** in the first audit, ideally with a Pangolin t
 
 ## Caveats
 
+- **Open WebUI's login is the door to argus:** whoever can use these connections can read your whole Pangolin and TrueNAS configuration. Keep the connections admin-only (no access grants), disable sign-up, and protect the admin login (e.g. OIDC with passkeys) — especially if Open WebUI is reachable from the internet.
 - **Prompt injection:** logs, names, headers and SSH commands are text outsiders can influence, and it reaches the model. Since every tool is read-only, the worst case is a misleading report, not a change to your systems. Treat conclusions as leads and confirm important findings in the Pangolin/TrueNAS UIs.
 - **TrueNAS output isn't redacted by argus.** Its tools name the fields they return and withhold secrets; the ones that pass raw text through (app/VM logs, VM console) aren't offered. `app_config` only withholds what an app's form marks private.
 - **One NAS login per chat turn** that uses TrueNAS tools (one MCP session per turn); idle sessions close after 10 minutes.
