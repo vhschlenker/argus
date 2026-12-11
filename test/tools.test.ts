@@ -130,6 +130,19 @@ describe("tools", () => {
     });
   });
 
+  it("lists clients and user devices in every status unless the model narrows it", async () => {
+    expect((await call("pangolin_list_clients", {})).searchParams.get("status")).toBe("active,blocked,archived");
+    expect((await call("pangolin_list_user_devices", {})).searchParams.get("status")).toBe(
+      "active,pending,denied,blocked,archived",
+    );
+    expect((await call("pangolin_list_user_devices", { status: "blocked" })).searchParams.get("status")).toBe("blocked");
+    // Every default value must be one the spec enumerates.
+    for (const [path, name] of [["/org/{orgId}/clients", "pangolin_list_clients"], ["/org/{orgId}/user-devices", "pangolin_list_user_devices"]] as const) {
+      const allowed = JSON.stringify((paths[path] as { get: { parameters: Array<{ name: string; schema: unknown }> } }).get.parameters.find((p) => p.name === "status")!.schema);
+      for (const value of (await call(name, {})).searchParams.get("status")!.split(",")) expect(allowed, `${name}: ${value}`).toContain(`"${value}"`);
+    }
+  });
+
   it("gives the model no orgId parameter and names the configured org for pangolin_read", () => {
     for (const [name, schema] of schemas) expect(Object.keys(schema), name).not.toContain("orgId");
     expect(schemas.get("pangolin_read")!.path!.description).toContain("/org/home/");

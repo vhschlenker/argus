@@ -39,6 +39,10 @@ const timeRange = {
   timeStart: z.string().optional().describe("ISO date-time; logs since (default: 7 days ago)"),
   timeEnd: z.string().optional().describe("ISO date-time; logs until (default: now)"),
 };
+// Audit default: list every status, so blocked, denied and archived entries
+// aren't silently hidden (Pangolin defaults to active / active,pending).
+const CLIENT_STATUSES = "active,blocked,archived";
+const DEVICE_STATUSES = "active,pending,denied,blocked,archived";
 const order = z.enum(["asc", "desc"]).optional().describe("Sort order");
 const agent = z
   .enum(["windows", "android", "cli", "olm", "macos", "ios", "ipados", "unknown"])
@@ -84,7 +88,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_list_resources",
-    "List the PUBLIC resources (services exposed through the Pangolin proxy) of the organization, including auth state, protocol and health status. Private (VPN) resources: pangolin_list_private_resources. Read-only.",
+    "List the PUBLIC resources (services exposed through the Pangolin proxy) of the organization, including auth state, protocol and health status. sso and whitelist may come back as 0/1 instead of false/true. Private (VPN) resources: pangolin_list_private_resources. Read-only.",
     {
       ...paging,
       enabled: z.boolean().optional().describe("Filter by enabled state"),
@@ -171,7 +175,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_list_rules",
-    "List the access rules attached to a resource. Read-only.",
+    "List the access rules (allow/deny by IP, CIDR, path or country) of a PUBLIC resource; the ID is from pangolin_list_resources, not a private (site) resource ID. Private resources have no rules. Read-only.",
     { resourceId, ...limitOffset },
     async ({ resourceId, ...q }) => json(`/resource/${resourceId}/rules`, q),
   );
@@ -340,21 +344,24 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_list_clients",
-    "List the machine clients of an organization, including online status, agent type and traffic. Read-only.",
+    "List the machine clients of an organization: clients NOT tied to a user (servers, automation), with online status, agent type and traffic. Devices that belong to a user are a separate list: pangolin_list_user_devices; both share the agent vocabulary (e.g. type olm). Shows every status (active, blocked, archived) unless status is set. Read-only.",
     {
       ...paging,
       sort_by: z.enum(["name", "megabytesIn", "megabytesOut"]).optional().describe("Field to sort by"),
       order,
       online: z.boolean().optional().describe("Filter by online status"),
       agent,
-      status: z.string().optional().describe("Comma-separated: active, blocked, archived (default: active)"),
+      status: z
+        .string()
+        .optional()
+        .describe(`Comma-separated: active, blocked, archived (default here: all, ${CLIENT_STATUSES})`),
     },
-    async (q) => json(`${org}/clients`, q),
+    async ({ status = CLIENT_STATUSES, ...q }) => json(`${org}/clients`, { ...q, status }),
   );
 
   server.tool(
     "pangolin_list_user_devices",
-    "List the user devices of an organization, including approval status, agent type, first/last seen and traffic. Useful for spotting unknown or unapproved devices. Read-only.",
+    "List the user devices of an organization (clients tied to a user; machine clients: pangolin_list_clients), with approval state, agent type, hardware fingerprint, first/last seen and traffic. Useful for spotting unknown, unapproved or duplicate devices. Shows every status (active, pending, denied, blocked, archived) unless status is set. approvalState null means approved by default (device approval not in use). firstSeen/lastSeen come from the device fingerprint and are null if the device never reported one. Read-only.",
     {
       ...paging,
       sort_by: z
@@ -368,9 +375,9 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       status: z
         .string()
         .optional()
-        .describe("Comma-separated: active, pending, denied, blocked, archived (default: active,pending)"),
+        .describe(`Comma-separated: active, pending, denied, blocked, archived (default here: all, ${DEVICE_STATUSES})`),
     },
-    async (q) => json(`${org}/user-devices`, q),
+    async ({ status = DEVICE_STATUSES, ...q }) => json(`${org}/user-devices`, { ...q, status }),
   );
 
   server.tool(
