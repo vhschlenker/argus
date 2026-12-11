@@ -35,7 +35,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 
 **Pangolin**
 1. Enable the Integration API (`config/config.yml`: `flags: enable_integration_api: true`, port 3003, routed on an api subdomain).
-2. Create an **Organization API key**. Untick every "Allow All" and tick only: List Users, List Sites, List Resources, Get Resource Email Whitelist, List Resource Rules, List Resource Policies, List Roles, List Organization Domains, List Clients, Export Logs, View Logs (all read-only, despite "Export"). Never grant anything for API keys, access tokens, provisioning keys, virtual API keys or blueprints.
+2. Create an **Organization API key**. Untick every "Allow All" and tick only: List Users, List Sites, List Resources, Get Resource Email Whitelist, List Resource Rules, List Resource Policies, List Roles, List Organization Domains, List Clients, Export Logs, View Logs (all read-only, despite "Export"). Recommended for deeper audits via `pangolin_read`: Get Organization, List Invitations, Get Resource, List Resource Users, List Allowed Resource Roles, List Site Resources, Get Site Resource, List Targets, List Resource Sessions, Get Resource Policy. Never grant anything for access tokens, provisioning keys or virtual API keys, Get Blueprint, Regenerate Credentials, or any operation that creates, changes or deletes something.
 3. Note the organization ID from the dashboard URL (`/<orgId>/settings/…`) for `PANGOLIN_ORG_ID`. Test the key: `curl -H "Authorization: Bearer KEY" https://api.<domain>/v1/org/<orgId>/sites` must succeed, and `…/v1/org/<orgId>/api-keys` must return 403.
 
 **TrueNAS**
