@@ -45,7 +45,9 @@ Assumption audit 2026-12-10 (evidence in parentheses; upstream sources were read
 
 - CI fully green for commit 19c4b82 (reported by the user 2026-12-10, log not reviewed): tests, workflow lint, smoke incl. the generated truenas-mcp config and no-package-manager checks, Trivy on the Alpine image, native per-arch builds and the multi-arch manifest merge to ghcr.io.
 
-NOT verified anywhere yet: CI for commits after 19c4b82 (stateful supergateway sessions, the 51-tool TrueNAS list, the code/test simplification); a real NAS (login with username+key, TLS pin, tool output), a real Pangolin of the user's version (spec match, `/v1` calls), TrueNAS Custom App UI honoring `external: true` networks and not interpolating `${VAR}`, Open WebUI elicitation forwarding.
+- CI fully green for d796518 (reported by the user 2026-12-11): stateful supergateway sessions, the 51-tool TrueNAS list and the code/test simplification pass the smoke job in real containers. `ghcr.io/vhschlenker/argus:latest` is anonymously pullable (checked 2026-12-11), amd64 + arm64, with BuildKit's default provenance attestation manifests (`unknown/unknown` platform entries).
+
+NOT verified anywhere yet: a real NAS (login with username+key, TLS pin, tool output), a real Pangolin of the user's version (spec match, `/v1` calls), TrueNAS Custom App UI honoring `external: true` networks and not interpolating `${VAR}`, Open WebUI elicitation forwarding.
 
 Verified locally 2026-12-10 (real processes, no Docker): supergateway 4.4.0 enforces `SUPERGATEWAY_API_KEY` (401 without/with wrong key, 200 with the right one), the key does not appear in its argv, `/healthz` answers 200; `scripts/ci-smoke.sh` passes against real pangolin-audit + supergateway (with a fake `docker` shim) and fails on a token mismatch; `npm audit signatures` passes.
 
