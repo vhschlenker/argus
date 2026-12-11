@@ -109,9 +109,12 @@ SESSION_ID=$session
   fail "the deleted session still answers"
 SESSION_ID=
 ok "stateful: no session id -> 400, DELETE ends the session, deleted session -> 404"
+# bin/truenas-gateway sets TRUENAS_MCP_CONFIG for its own process only, so
+# the container env may not have it: fall back to the launcher's default.
 cfg_check=$(docker compose exec -T truenas-mcp node -p '
-  const fs = require("fs"), p = process.env.TRUENAS_MCP_CONFIG;
-  [(fs.statSync(p).mode & 0o777).toString(8), fs.readFileSync(p, "utf8").includes(process.env.TRUENAS_API_KEY)].join(" ")')
+  const fs = require("fs"), p = process.env.TRUENAS_MCP_CONFIG || "/tmp/truenas-mcp/config.json";
+  [(fs.statSync(p).mode & 0o777).toString(8), fs.readFileSync(p, "utf8").includes(process.env.TRUENAS_API_KEY)].join(" ")') ||
+  fail "could not read the generated truenas-mcp config file in the container"
 [ "$cfg_check" = "600 false" ] || fail "config file mode/contents check returned '$cfg_check' (want '600 false')"
 ok "config file is 0600 and holds no API key"
 
