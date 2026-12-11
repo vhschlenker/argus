@@ -29,10 +29,8 @@ Working notes for coding agents. Read before changing anything.
 
 ## Status
 
-Done: CI green incl. multi-arch publish; GitHub repo settings configured (Advanced Security, restricted + SHA-pinned actions, `main` ruleset).
-Not yet verified: a real NAS (login, TLS pin, tool output), a real Pangolin of the user's version (spec match), the TrueNAS Custom App path, Open WebUI end to end.
-
-Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUENAS_TLS_FINGERPRINT`, run `verify-env.mjs`, deploy, register the MCP connections in Open WebUI, redaction spot-check.
+Deployed 2026-12-11 on the user's TrueNAS 25.10 as a Custom App (env files in `/mnt/ssdpool/configs/argus`, shared network `argus-owui`); both Open WebUI MCP connections succeed. Pangolin is Enterprise; the NAS uses its self-signed cert (pinned, expires 2027-02-12) on port 8443.
+Not yet verified: tool output from the real Pangolin and NAS, the redaction spot-check, Open WebUI elicitation.
 
 ## Gotchas
 
