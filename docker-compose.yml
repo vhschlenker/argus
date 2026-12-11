@@ -39,6 +39,8 @@ services:
     command:
       # Run the pinned binaries baked into the image; npx could silently
       # fetch a different @truenas/mcp version from npm at container start.
+      # truenas-mcp runs on the image's Node 24 binary: on Node 26 it refuses
+      # certificate pinning (see Dockerfile).
       # First write the truenas-mcp config file from the environment
       # (read-only, reviewed tool allowlist, API key referenced by variable
       # name only), then replace the shell with supergateway.
@@ -48,7 +50,7 @@ services:
       # idle.
       - node /app/dist/truenas-config.js &&
         exec /app/node_modules/.bin/supergateway
-        --stdio "/app/node_modules/.bin/truenas-mcp"
+        --stdio "/usr/local/bin/node24 /app/node_modules/@truenas/mcp/dist/cli.js"
         --outputTransport streamableHttp
         --streamableHttpPath /mcp
         --port 8000

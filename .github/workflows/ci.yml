@@ -82,6 +82,9 @@ jobs:
             echo "AUDIT_TOKEN=$(openssl rand -hex 32)"
             echo "TRUENAS_URL=https://truenas.invalid"
             echo "TRUENAS_API_KEY=ci-dummy"
+            # A pin exercises truenas-mcp's certificate-check setup, which
+            # fails under Node 26 (hence its Node 24 binary in the image).
+            echo "TRUENAS_TLS_FINGERPRINT=$(openssl rand -hex 32)"
             echo "TRUENAS_AUDIT_TOKEN=$(openssl rand -hex 32)"
             echo "OPENWEBUI_NETWORK=argus-ci"
           } > .env

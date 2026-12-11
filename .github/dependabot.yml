@@ -32,6 +32,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Digest updates (security rebuilds) only. Node majors are deliberate:
+    # in particular the node24 stage must not be "upgraded" to 26.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     # Base image digest bumps are mostly OS security rebuilds: shorter
     # cooldown than code dependencies (7 days, zizmor's minimum).
     cooldown:

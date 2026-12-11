@@ -11,6 +11,12 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
+# Node 24 binary, used ONLY to run the truenas-mcp process: @truenas/mcp
+# (<= 0.1.12, undici 7) refuses certificate pinning under Node 26, whose
+# built-in undici 8 wraps the global dispatcher. Same Alpine base as below.
+# Drop this stage once upstream supports Node 26 or pinning isn't needed.
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS node24
+
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 # Runtime hardening (Trivy, CI smoke job):
 # - Alpine security fixes newer than the base image's last rebuild are
@@ -25,6 +31,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=node24 /usr/local/bin/node /usr/local/bin/node24
 USER node
 # Probes /healthz on PORT (default 8001, the pangolin-audit server). The
 # truenas-mcp compose service overrides this for supergateway on port 8000.

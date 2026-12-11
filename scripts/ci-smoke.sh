@@ -137,6 +137,9 @@ echo "--- pinned versions in the image"
 truenas_version=$(docker compose exec -T truenas-mcp node -p 'require("/app/node_modules/@truenas/mcp/package.json").version')
 [ "$truenas_version" = "0.1.8" ] || fail "@truenas/mcp is $truenas_version, expected the pinned 0.1.8"
 ok "@truenas/mcp $truenas_version"
+node24=$(docker compose exec -T truenas-mcp /usr/local/bin/node24 -v)
+case "$node24" in v24.*) ;; *) fail "truenas-mcp's Node binary is '$node24', expected v24.x" ;; esac
+ok "truenas-mcp runs on Node $node24 (pinning-compatible)"
 
 echo "--- startup refuses weak tokens"
 for weak in short-token __GENERATE_WITH_openssl_rand_hex_32__; do
