@@ -80,9 +80,8 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 
 ```sh
 git clone https://github.com/vhschlenker/argus.git && cd argus
-cp .env.example .env && vi .env      # keys, tokens, fingerprint, network name
+cp .env.example .env && vi .env      # keys, tokens, fingerprint
 docker run --rm -v "$PWD":/check -w /check node:26-alpine node scripts/verify-env.mjs
-docker network ls | grep openwebui   # set OPENWEBUI_NETWORK to the real name
 docker compose up -d                 # pulls ghcr.io/vhschlenker/argus
 ```
 
@@ -103,7 +102,7 @@ The YAML holds no secrets: each container reads its settings from its own file, 
 
 To change a value later, edit the file and **Stop + Start** the app (or Redeploy): that recreates the containers, which re-reads the files. A plain restart would keep the old values.
 
-The Open WebUI network is usually `ix-openwebui_default`, but check with `docker network ls`: with the wrong name, the containers simply can't reach each other.
+**Network (both paths, before deploying):** argus and Open WebUI share a Docker network that belongs to neither app. Create it once with `sudo docker network create argus-owui`, then in Apps → Open WebUI → Edit → Network → Networks add `argus-owui` for the `open-webui` container. Don't attach argus to Open WebUI's own `ix-internal-…` network: TrueNAS removes and recreates it whenever that app stops or updates, which would fail or cut argus off.
 
 ## Verify and register
 

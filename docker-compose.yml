@@ -87,7 +87,6 @@ services:
 networks:
   openwebui:
     external: true
-    # Docker network your Open WebUI container is attached to.
-    # Find it with: docker inspect <openwebui-container> -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'
-    # TrueNAS apps typically use ix-<app>_default.
-    name: ${OPENWEBUI_NETWORK:-ix-openwebui_default}
+    # Shared network owned by neither app: `docker network create argus-owui`,
+    # then join it from the Open WebUI app (Edit -> Network -> Networks).
+    name: ${OPENWEBUI_NETWORK:-argus-owui}

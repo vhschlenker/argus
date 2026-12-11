@@ -64,5 +64,6 @@ services:
 networks:
   openwebui:
     external: true
-    # Usually ix-openwebui_default; check with: docker network ls | grep openwebui
+    # The shared network from the README (e.g. argus-owui), not Open WebUI's
+    # own ix-internal-* network, which that app removes on stop/update.
     name: __OPENWEBUI_NETWORK_NAME__
