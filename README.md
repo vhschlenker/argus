@@ -27,9 +27,9 @@ Optional: put a Traefik IP allowlist in front of the Pangolin API subdomain.
 
 ## Tools (pangolin-audit)
 
-Dedicated tools for sites, public and private resources, rules, roles, users, domains, request/connection/access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
+Dedicated tools for the org security policy (2FA, session length, password expiry, log retention), sites, public and private resources and who can reach each, share links, active sessions, rules, roles, users, invitations, domains, request analytics, request/connection/access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
 
-Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, site provisioning keys, API keys, access tokens, virtual API keys and single blueprints. Extend with `PANGOLIN_BLOCKLIST_EXTRA` (comma-separated, lowercase regexes).
+Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, site provisioning keys, API keys, virtual API keys and single blueprints. Share links (access tokens) are readable for auditing; their token hashes are redacted. Extend with `PANGOLIN_BLOCKLIST_EXTRA` (comma-separated, lowercase regexes).
 
 ## Prerequisites
 
@@ -39,14 +39,15 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 
    | Section | Required (used by the tools) | Recommended (more depth via `pangolin_read`) | Optional |
    |---|---|---|---|
-   | Organization | List Users | Get Organization, List Invitations | List Blueprints |
+   | Organization | List Users, Get Organization, List Invitations | | List Blueprints |
    | Domain | List Organization Domains | | Get Domain, Get DNS Records |
    | Redirect | | List Redirects | |
    | Site | List Sites | | Get Site |
    | Resource | List Resources, List Site Resources, Get Resource Email Whitelist | Get Resource, List Resource Users, List Allowed Resource Roles, Get Site Resource | List Resource mTLS Certificates |
    | Target | | List Targets | |
    | Role | List Roles | | Get Role |
-   | Resource Session | | List Resource Sessions | |
+   | Resource Session | List Resource Sessions | | |
+   | Access Token | List Access Tokens (share links; token values are never returned) | | |
    | Resource Rule | List Resource Rules | | |
    | Resource Policy | List Resource Policies | Get Resource Policy | |
    | Client | List Clients | | Get Client |
@@ -55,7 +56,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
    | Alert Rule | | | List Alert Rules, Get Alert Rule (if you use alerts) |
    | AI Provider | | | List AI Providers (if you use the AI gateway) |
 
-   Never tick: the Access Token, Site Provisioning Key and Virtual API Key sections, Get Blueprint, Regenerate Credentials, Invite User, or anything that creates, changes or deletes (Create, Update, Delete, Set, Add, Remove, Apply, Restart, Revoke, Generate, Attach, Detach, Archive, Block). Leave all other sections empty. The logs, resource policies and resource sessions need a Pangolin Enterprise license.
+   Never tick: anything else in the Access Token section, the Site Provisioning Key and Virtual API Key sections, Get Blueprint, Regenerate Credentials, Invite User, or anything that creates, changes or deletes (Create, Update, Delete, Set, Add, Remove, Apply, Restart, Revoke, Generate, Attach, Detach, Archive, Block). Leave all other sections empty. The logs, resource policies and resource sessions need a Pangolin Enterprise license.
 3. Note the organization ID from the dashboard URL (`/<orgId>/settings/…`) for `PANGOLIN_ORG_ID`, then test the key:
    ```sh
    curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer KEY" https://api.<domain>/v1/org/<orgId>/sites     # 200

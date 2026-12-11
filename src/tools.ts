@@ -43,14 +43,23 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
   // only lets root keys list organizations, so every tool targets the
   // configured org (validated against Pangolin's orgId format at startup).
   const org = `/org/${config.pangolinOrgId}`;
+  const get = (path: string, query?: Record<string, QueryValue>) =>
+    pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
+  const text = (body: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] });
   const json = async (path: string, query?: Record<string, QueryValue>) => {
     try {
-      const body = await pangolinGet(config.pangolinApiUrl, config.pangolinApiKey, path, query);
-      return { content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] };
+      return text(await get(path, query));
     } catch (error) {
       return errorResult(error);
     }
   };
+
+  server.tool(
+    "pangolin_get_org_security_settings",
+    "Get the organization's security policy: whether 2FA is required, maximum session length, password expiry, and log retention per log type (request, access, action, connection, SSH, DNS, AI). Read-only.",
+    {},
+    async () => json(org),
+  );
 
   server.tool(
     "pangolin_list_sites",
@@ -86,6 +95,67 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       order,
     },
     async (q) => json(`${org}/private-resources`, q),
+  );
+
+  server.tool(
+    "pangolin_get_resource_access",
+    "Who can reach one PUBLIC resource, in one call: its inline (default) policy and the shared policy it uses, each with SSO, password, PIN, header auth, mTLS, email whitelist, allowed roles and users, and access rules. Private resources: pangolin_get_private_resource_access. Read-only.",
+    { resourceId },
+    async ({ resourceId }) => json(`/resource/${resourceId}/policies`),
+  );
+
+  server.tool(
+    "pangolin_get_private_resource_access",
+    "Who can reach one PRIVATE resource, in one call: the roles, users and machine clients allowed to connect. Each part reports its own error (e.g. a missing API key permission). Read-only.",
+    { siteResourceId: z.number().int().positive().describe("Private resource ID (siteResourceId from pangolin_list_private_resources)") },
+    async ({ siteResourceId }) => {
+      try {
+        const parts = await Promise.all(
+          (["roles", "users", "clients"] as const).map(async (part) => {
+            try {
+              return [part, await get(`/private-resource/${siteResourceId}/${part}`)] as const;
+            } catch (error) {
+              if (error instanceof PangolinClientError) return [part, { error: error.message }] as const;
+              throw error;
+            }
+          }),
+        );
+        return text(Object.fromEntries(parts));
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.tool(
+    "pangolin_list_share_links",
+    "List the shareable links (access tokens) of the organization: resource, title, creator, creation and expiry date, session length. Share links grant access to a resource without its other auth, so look for links without expiry or to sensitive resources. Token values are never returned. Read-only.",
+    { ...limitOffset },
+    async (q) => json(`${org}/access-tokens`, q),
+  );
+
+  server.tool(
+    "pangolin_list_resource_sessions",
+    "List the active sessions on PUBLIC resources: user or share link, resource, auth method, IP, issued and expiry time. Read-only.",
+    {
+      ...paging,
+      sort_by: z.enum(["issuedAt", "expiresAt"]).optional().describe("Field to sort by"),
+      order,
+      resourceId: z.number().int().optional().describe("Filter by public resource ID"),
+      userId: z.string().optional().describe("Filter by user ID"),
+      authMethod: z
+        .enum(["sso", "password", "pincode", "whitelist", "accessToken"])
+        .optional()
+        .describe("Filter by how the session was authenticated (accessToken = share link)"),
+    },
+    async (q) => json(`${org}/resource-sessions`, q),
+  );
+
+  server.tool(
+    "pangolin_list_invitations",
+    "List the pending invitations of the organization: email, roles granted on acceptance, expiry. Read-only.",
+    { ...limitOffset },
+    async (q) => json(`${org}/invitations`, q),
   );
 
   server.tool(
@@ -151,6 +221,16 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
       ...limitOffset,
     },
     async (q) => json(`${org}/logs/request`, q),
+  );
+
+  server.tool(
+    "pangolin_get_request_analytics",
+    "Overview of the request log before reading raw entries: total and blocked requests, allowed/blocked per day, requests per country. Read-only.",
+    {
+      ...timeRange,
+      resourceId: z.string().optional().describe("Limit to one public resource ID"),
+    },
+    async (q) => json(`${org}/logs/analytics`, q),
   );
 
   server.tool(

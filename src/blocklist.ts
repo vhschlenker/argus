@@ -16,7 +16,9 @@ export const DEFAULT_BLOCKED_PATTERNS: RegExp[] = [
   /\/pick-client-defaults$/,
   /\/site-provisioning-keys(\/|$)/,
   /\/api-keys(\/|$)/,
-  /\/access-tokens(\/|$)/,
+  // Not /access-tokens (share links): the lists return metadata and a
+  // one-way tokenHash, which redaction removes (key name). Auditing share
+  // links matters because they bypass a resource's other auth.
   /virtual-api-keys(\/|$)/,
   // GET /virtual-api-key/{id} returns the decrypted secret (spec description).
   // Its /ai-budgets sub-path is budgets only and stays reachable.

@@ -171,6 +171,26 @@ describe("identifier fields", () => {
     expect(out.apiKeyId).toBe(REDACTED);
   });
 
+  it("keeps share-link metadata but redacts the token hash and ID inside accessTokens", () => {
+    const out = redactDeep({
+      accessTokens: [
+        { accessTokenId: "tok_1", tokenHash: "a".repeat(64), title: "for bob", expiresAt: null, resourceName: "wiki" },
+      ],
+    }) as { accessTokens: Array<Record<string, unknown>> };
+    expect(out.accessTokens[0]).toEqual({
+      accessTokenId: REDACTED,
+      tokenHash: REDACTED,
+      title: "for bob",
+      expiresAt: null,
+      resourceName: "wiki",
+    });
+  });
+
+  it("still redacts a scalar or object under accessTokens whole", () => {
+    expect(redactDeep({ accessTokens: "abc" })).toEqual({ accessTokens: REDACTED });
+    expect(redactDeep({ accessTokens: { a: 1 } })).toEqual({ accessTokens: REDACTED });
+  });
+
   it("does not exempt non-identifier keys that merely contain 'id' or 'name'", () => {
     const token = "kX9mP2qLwRtY5bN8cZ3vF7hJ1dG4sA6u";
     const out = redactDeep({ hidden: token, rename: token, ideal: token }) as Record<string, unknown>;

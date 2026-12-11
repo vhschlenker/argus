@@ -45,12 +45,13 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 **Redaction, blocklist, allowlist**
 - Redaction is heuristic: over-redacting is fine, under-redacting is not. Add a test for every gap. Identifier keys (`id`, `*Id`, `name`, `alias`, domains) skip the value heuristics so the model can reuse IDs — don't widen that to keys that could hold secrets.
 - Not blocklisted, covered only by redaction — spot-check these first: `/org/{orgId}/idp` (clientSecret, JSON in `apiConfig`), `/invitations`, `/logs/request` (captured headers), `/alert-rule/{id}` (webhooks), `/event-streaming-destination` (export targets, auth headers), `/ai-providers`; TrueNAS `app_config`.
+- Share links (`/access-tokens`) are deliberately not blocklisted (metadata + one-way `tokenHash`); the `accessTokens` key is exempt from whole-value redaction only as an array (`RECORD_LIST_KEY`), so the hash and ID inside are still redacted. API keys stay blocked.
 - Blocklist matching lowercases and collapses `//` (Pangolin's router is case-insensitive); `%` is rejected. `PANGOLIN_BLOCKLIST_EXTRA` patterns must be lowercase.
 - After regenerating the allowlist, read each new endpoint's spec description, not just its path (that's how `/virtual-api-key/{id}`, which returns a decrypted secret, was found).
 
 **Tools**
 - Public resources (`/resource/{id}`) and private resources (`/private-resource/{siteResourceId}`, "site resources") are separate endpoints with separate ID spaces; `pangolin_list_resources` returns public ones only. The same split applies to logs (request log = public, connection log = private). Tool descriptions must point the model to the right family, or it guesses IDs on the wrong endpoint. Lists are paginated (20 per page by default); the `paging` description tells the model to check `pagination.total`.
-- Adding a Pangolin tool: one `server.tool` call in `src/tools.ts` plus one `TOOL_PATHS` entry in `test/tools.test.ts` (drives tool-set, path and spec-parameter checks). Param names mirror the spec.
+- Adding a Pangolin tool: one `server.tool` call in `src/tools.ts` plus one `TOOL_PATHS` entry in `test/tools.test.ts` (drives tool-set, path and spec-parameter checks); multi-call tools (`pangolin_get_private_resource_access`) get their own test. Param names mirror the spec.
 - TrueNAS tools: `TRUENAS_TOOLS` (offered) vs `EXCLUDED_TOOLS` (with reasons: raw-text secret risk, or not audit-relevant). After an `@truenas/mcp` upgrade the test fails until every new tool is placed in one list — judge from the tool's description. Tool definitions cost model context (~45k tokens for the current list).
 
 **CI and GitHub**
@@ -62,7 +63,7 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 - "Cancelled" runs on main after quick successive pushes are concurrency queueing; check the newest run.
 
 **Deployment**
-- Pangolin API key: grant only the 12 read operations the tools need (List Users/Sites/Resources/Site Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
+- Pangolin API key: grant only the read operations in the README table's Required column, and keep that column in sync when adding a tool ("Export Logs" is read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
 - The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
 - Re-compare the box's `/v1/openapi.json` with the vendored spec after every Pangolin upgrade.
 - Network: argus and Open WebUI share a dedicated external network (`argus-owui`, created via `docker network create`, joined from the Open WebUI app's Network → Networks field). Never attach to an app's `ix-internal-<app>-*-net`: it's app-owned (created/removed on start/stop), despite the name not a Docker `internal` network.

@@ -32,8 +32,16 @@ registerTools(
   config,
 );
 
+const paths = spec.paths as unknown as Record<string, { get?: unknown }>;
+
 /** Single source of truth: every dedicated tool and the spec GET it calls. */
 const TOOL_PATHS: Record<string, string> = {
+  pangolin_get_org_security_settings: "/org/{orgId}",
+  pangolin_get_resource_access: "/resource/{resourceId}/policies",
+  pangolin_list_share_links: "/org/{orgId}/access-tokens",
+  pangolin_list_resource_sessions: "/org/{orgId}/resource-sessions",
+  pangolin_list_invitations: "/org/{orgId}/invitations",
+  pangolin_get_request_analytics: "/org/{orgId}/logs/analytics",
   pangolin_list_sites: "/org/{orgId}/sites",
   pangolin_list_resources: "/org/{orgId}/resources",
   pangolin_list_private_resources: "/org/{orgId}/private-resources",
@@ -71,7 +79,27 @@ afterEach(() => {
 
 describe("tools", () => {
   it("registers exactly the dedicated tools plus pangolin_read", () => {
-    expect([...handlers.keys()].sort()).toEqual([...Object.keys(TOOL_PATHS), "pangolin_read"].sort());
+    expect([...handlers.keys()].sort()).toEqual(
+      [...Object.keys(TOOL_PATHS), "pangolin_get_private_resource_access", "pangolin_read"].sort(),
+    );
+  });
+
+  it("pangolin_get_private_resource_access combines roles, users and clients, each failing on its own", async () => {
+    const fetchMock = vi.fn(async (url: URL) =>
+      String(url).endsWith("/users")
+        ? new Response('{"message":"Forbidden"}', { status: 403 })
+        : new Response(`{"data":{"from":"${new URL(String(url)).pathname}"}}`),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await handlers.get("pangolin_get_private_resource_access")!({ siteResourceId: 7 });
+    expect(result.isError).toBeFalsy();
+    const body = JSON.parse(result.content[0]!.text);
+    expect(body.roles.data.from).toBe("/v1/private-resource/7/roles");
+    expect(body.clients.data.from).toBe("/v1/private-resource/7/clients");
+    expect(body.users.error).toContain("403");
+    for (const path of ["roles", "users", "clients"]) {
+      expect(paths["/private-resource/{resourceId}/" + path]?.get, path).toBeDefined();
+    }
   });
 
   // A refused path (blocklist, allowlist, charset) would surface as isError.

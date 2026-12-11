@@ -10,7 +10,6 @@ describe("isBlockedPath", () => {
     "/org/1/site-provisioning-keys",
     "/org/1/api-keys",
     "/org/1/api-keys/5/actions",
-    "/resource/3/access-tokens",
     "/org/1/my-virtual-api-keys",
     "/org/1/my-virtual-api-keys/vk_1",
     "/virtual-api-key/vk_1",
@@ -22,12 +21,18 @@ describe("isBlockedPath", () => {
   });
 
   // Pangolin's Express router is case-insensitive (verified against 5.3.0).
-  it.each(["/org/1/API-KEYS", "/org/1/Pick-Site-Defaults", "/org/1//site-provisioning-keys", "//resource/3/Access-Tokens/"])(
+  it.each(["/org/1/API-KEYS", "/org/1/Pick-Site-Defaults", "/org/1//site-provisioning-keys", "//org/1/Site-Provisioning-Keys/"])(
     "blocks the variant %s",
     (path) => {
       expect(isBlockedPath(path)).toBe(true);
     },
   );
+});
+
+// Share links are audit data: the lists carry metadata and a one-way hash,
+// which redaction removes (redaction.test.ts).
+it.each(["/org/1/access-tokens", "/resource/3/access-tokens"])("allows %s", (path) => {
+  expect(isBlockedPath(path)).toBe(false);
 });
 
 describe("normalizePath", () => {

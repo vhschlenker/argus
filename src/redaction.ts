@@ -110,6 +110,13 @@ function isNameValuePair(obj: Record<string, unknown>): boolean {
 const IDENTIFIER_KEY =
   /^(?:id|name|alias|subdomain|fullDomain|baseDomain)$|[a-z](?:Id|Name)$/;
 
+// Arrays of records whose key name trips a secret rule but whose elements
+// are metadata (e.g. the share-link list: title, expiry, resource). They are
+// redacted element by element instead of as a whole, so tokenHash and
+// accessTokenId inside still go. Arrays only: a scalar or object under such a
+// key is still redacted whole.
+const RECORD_LIST_KEY = /^accessTokens$/;
+
 function isPresent(val: unknown): boolean {
   return val !== null && val !== undefined && val !== "";
 }
@@ -129,7 +136,9 @@ export function redactDeep(value: unknown): unknown {
     const pair = isNameValuePair(obj);
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(obj)) {
-      if ((isSecretKey(key) || (pair && key === "value")) && isPresent(val)) {
+      if (RECORD_LIST_KEY.test(key) && Array.isArray(val)) {
+        out[key] = redactDeep(val);
+      } else if ((isSecretKey(key) || (pair && key === "value")) && isPresent(val)) {
         out[key] = REDACTED;
       } else if (IDENTIFIER_KEY.test(key) && typeof val === "string") {
         out[key] = val;
