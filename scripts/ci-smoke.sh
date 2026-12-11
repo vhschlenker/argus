@@ -147,5 +147,13 @@ for weak in short-token __GENERATE_WITH_openssl_rand_hex_32__; do
   case "$out" in *"refusing to start"*) ;; *) fail "unexpected output for AUDIT_TOKEN=$weak: $out" ;; esac
 done
 ok "short and placeholder AUDIT_TOKEN refused"
+for weak in "" short-token __GENERATE_WITH_openssl_rand_hex_32__; do
+  if out=$(docker run --rm -e TRUENAS_URL=https://truenas.invalid -e TRUENAS_API_KEY=x \
+    -e SUPERGATEWAY_API_KEY="$weak" "$IMAGE" node dist/truenas-config.js 2>&1); then
+    fail "truenas-mcp config step accepted SUPERGATEWAY_API_KEY='$weak'"
+  fi
+  case "$out" in *"refusing to start"*) ;; *) fail "unexpected output for SUPERGATEWAY_API_KEY='$weak': $out" ;; esac
+done
+ok "missing, short and placeholder SUPERGATEWAY_API_KEY refused (gateway never runs unauthenticated)"
 
 echo "OK: container smoke test passed"

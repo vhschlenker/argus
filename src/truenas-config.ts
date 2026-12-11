@@ -19,6 +19,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { weakTokenReason } from "./config.js";
 
 /** Name the LLM uses for the system in tool calls. */
 const SYSTEM_NAME = "truenas";
@@ -191,8 +192,22 @@ export function writeTrueNasConfig(env: NodeJS.ProcessEnv): { path: string; conf
   return { path, config };
 }
 
+/**
+ * supergateway runs WITHOUT authentication when SUPERGATEWAY_API_KEY is unset
+ * (it only warns). Docker compose guards that with `:?`, but other launch
+ * paths (TrueNAS Custom App with env_file) don't, so refuse here: missing,
+ * short or placeholder keys stop the container before the gateway starts.
+ */
+export function checkGatewayKey(env: NodeJS.ProcessEnv): void {
+  const key = nonEmpty(env, "SUPERGATEWAY_API_KEY");
+  if (!key) throw new ConfigError("SUPERGATEWAY_API_KEY is not set (the gateway would run without authentication)");
+  const weak = weakTokenReason(key);
+  if (weak) throw new ConfigError(`SUPERGATEWAY_API_KEY ${weak}`);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
+    checkGatewayKey(process.env);
     const { path, config } = writeTrueNasConfig(process.env);
     const system = config.systems[0]!;
     console.error(

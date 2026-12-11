@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultCatalog, Role } from "@truenas/mcp-base";
 import {
   buildTrueNasConfig,
+  checkGatewayKey,
   ConfigError,
   DEFAULT_USERNAME,
   EXCLUDED_TOOLS,
@@ -76,6 +77,22 @@ describe("buildTrueNasConfig", () => {
   ])("rejects %j", (env, message) => {
     expect(() => buildTrueNasConfig(env)).toThrow(ConfigError);
     expect(() => buildTrueNasConfig(env)).toThrow(message);
+  });
+});
+
+describe("checkGatewayKey", () => {
+  it("accepts a strong key", () => {
+    expect(() => checkGatewayKey({ SUPERGATEWAY_API_KEY: "3f".repeat(32) })).not.toThrow();
+  });
+
+  it.each([
+    [{}, /not set/],
+    [{ SUPERGATEWAY_API_KEY: "  " }, /not set/],
+    [{ SUPERGATEWAY_API_KEY: "short" }, /shorter than 32/],
+    [{ SUPERGATEWAY_API_KEY: "__GENERATE_WITH_openssl_rand_hex_32__" }, /PLACEHOLDER/],
+  ])("refuses %j", (env, message) => {
+    expect(() => checkGatewayKey(env)).toThrow(ConfigError);
+    expect(() => checkGatewayKey(env)).toThrow(message);
   });
 });
 
