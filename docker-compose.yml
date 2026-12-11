@@ -1,89 +1,45 @@
 # argus: on-demand LLM security audits for Pangolin + TrueNAS via Open WebUI.
-# One image, two services, both reachable only from the Open WebUI network.
+# One image, two services, both reachable only from the shared network.
+# Launch logic and healthchecks live in the image (bin/truenas-gateway,
+# dist/healthcheck.js); this file only wires settings and the network.
 
 name: argus
 
 services:
-  # First-party MCP tool server (Streamable HTTP) with central secret redaction.
+  # First-party MCP tool server with spec allowlist, blocklist and redaction.
   pangolin-audit:
     image: ghcr.io/vhschlenker/argus:latest
     build: ./
     restart: unless-stopped
-    command: ["node", "dist/index.js"]
     environment:
-      # Base URL of the Pangolin Integration API, scheme://host[:port], no path.
+      # Pangolin Integration API, scheme://host[:port], no path.
       PANGOLIN_API_URL: ${PANGOLIN_API_URL:?set PANGOLIN_API_URL in .env}
-      # Organization API key, read-only operations only (Pangolin dashboard).
+      # Organization API key with the read operations from the README table.
       PANGOLIN_API_KEY: ${PANGOLIN_API_KEY:?set PANGOLIN_API_KEY in .env}
-      # ID of the organization the key belongs to (dashboard URL). Org keys
-      # cannot list organizations, so every tool targets this one.
+      # The organization that key belongs to (dashboard URL).
       PANGOLIN_ORG_ID: ${PANGOLIN_ORG_ID:?set PANGOLIN_ORG_ID in .env}
-      # Bearer token Open WebUI must present. Server refuses to start without it.
+      # Bearer token Open WebUI must present.
       AUDIT_TOKEN: ${AUDIT_TOKEN:?set AUDIT_TOKEN in .env}
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
     networks: [openwebui]
 
-  # Official TrueNAS MCP (pinned) behind supergateway, stdio -> Streamable HTTP.
-  # Read-only is enforced by the audit-ro user's READONLY_ADMIN role on the
-  # TrueNAS side, and again by the generated config (readOnly + tool list).
+  # Official TrueNAS MCP (pinned) behind supergateway; read-only via the
+  # audit-ro user's role and the generated config (readOnly + tool list).
   truenas-mcp:
     image: ghcr.io/vhschlenker/argus:latest
     build: ./
     restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      # Run the pinned binaries baked into the image; npx could silently
-      # fetch a different @truenas/mcp version from npm at container start.
-      # truenas-mcp runs on the image's Node 24 binary: on Node 26 it refuses
-      # certificate pinning (see Dockerfile).
-      # First write the truenas-mcp config file from the environment
-      # (read-only, reviewed tool allowlist, API key referenced by variable
-      # name only), then replace the shell with supergateway.
-      # --stateful: one truenas-mcp child (one NAS login) per MCP session
-      # instead of per HTTP request. Open WebUI opens a session per chat turn
-      # and DELETEs it at the end; --sessionTimeout reaps orphans after 10 min
-      # idle.
-      - node /app/dist/truenas-config.js &&
-        exec /app/node_modules/.bin/supergateway
-        --stdio "/usr/local/bin/node24 /app/node_modules/@truenas/mcp/dist/cli.js"
-        --outputTransport streamableHttp
-        --streamableHttpPath /mcp
-        --port 8000
-        --healthEndpoint /healthz
-        --stateful
-        --sessionTimeout 600000
-        --logFormat json
+    command: ["/app/bin/truenas-gateway"]
     environment:
-      # TrueNAS host, e.g. https://truenas.example.com (API keys are revoked
-      # if ever sent over plain HTTP, so use https).
+      # https://host[:port] as reachable from the container (never http:
+      # TrueNAS revokes API keys sent in plain text).
       TRUENAS_URL: ${TRUENAS_URL:?set TRUENAS_URL in .env}
-      # API key of the dedicated audit-ro user (READONLY_ADMIN), user-linked.
-      # truenas-mcp reads it from here; the config file only names it.
+      # API key of the audit-ro user (Read-Only Administrator).
       TRUENAS_API_KEY: ${TRUENAS_API_KEY:?set TRUENAS_API_KEY in .env}
-      # TrueNAS user the API key belongs to.
       TRUENAS_USERNAME: ${TRUENAS_USERNAME:-audit-ro}
-      # SHA-256 fingerprint of the NAS's TLS certificate; required unless the
-      # certificate is CA-signed (TrueNAS's default one is self-signed).
+      # SHA-256 fingerprint of a self-signed NAS certificate.
       TRUENAS_TLS_FINGERPRINT: ${TRUENAS_TLS_FINGERPRINT:-}
-      # Where the generated config file goes (no secrets in it).
-      TRUENAS_MCP_CONFIG: /tmp/truenas-mcp/config.json
-      # Bearer token Open WebUI must present to this gateway. Passed via
-      # supergateway's env twin of --apiKey so it never appears in the process
-      # command line (visible to every user via `ps` on the host). supergateway
-      # refuses to start if it is set but empty; unset would mean NO auth,
-      # which the :? guard prevents.
+      # Bearer token Open WebUI must present (env, never argv).
       SUPERGATEWAY_API_KEY: ${TRUENAS_AUDIT_TOKEN:?set TRUENAS_AUDIT_TOKEN in .env}
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
     networks: [openwebui]
 
 networks:

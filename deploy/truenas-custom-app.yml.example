@@ -1,12 +1,8 @@
-# Ready-to-paste variant for TrueNAS 25.10: Apps -> Discover -> Custom App ->
-# Install via YAML. Replace the two __PLACEHOLDER__s, nothing else.
-#
-# This YAML holds NO secrets: each service reads its settings from its own
-# env file on a dataset (see deploy/*.env.example and the README), so TrueNAS
-# stores only these references in its app config, version history and
-# snapshots. Create both files BEFORE installing: TrueNAS validates the YAML
-# with `docker compose config`, which fails if an env file is missing.
-# Two files, so the Pangolin container never sees the TrueNAS key and vice versa.
+# TrueNAS 25.10: Apps -> Discover -> Custom App -> Install via YAML.
+# Replace the two __PLACEHOLDER__s, nothing else. No secrets here: each
+# service reads its settings from its own env file (deploy/*.env.example),
+# which must exist before installing. Launch logic and healthchecks are in
+# the image.
 
 name: argus
 
@@ -14,58 +10,18 @@ services:
   pangolin-audit:
     image: ghcr.io/vhschlenker/argus:latest
     restart: unless-stopped
-    command: ["node", "dist/index.js"]
     env_file: __ARGUS_SECRETS_DIR__/pangolin.env
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
     networks: [openwebui]
 
   truenas-mcp:
     image: ghcr.io/vhschlenker/argus:latest
     restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      # Run the pinned binaries baked into the image; npx could silently
-      # fetch a different @truenas/mcp version from npm at container start.
-      # truenas-mcp runs on the image's Node 24 binary: on Node 26 it refuses
-      # certificate pinning (see Dockerfile).
-      # First write the truenas-mcp config file from the environment
-      # (read-only, reviewed tool allowlist, API key referenced by variable
-      # name only), then replace the shell with supergateway.
-      # --stateful: one truenas-mcp child (one NAS login) per MCP session
-      # instead of per HTTP request. Open WebUI opens a session per chat turn
-      # and DELETEs it at the end; --sessionTimeout reaps orphans after 10 min
-      # idle.
-      - node /app/dist/truenas-config.js &&
-        exec /app/node_modules/.bin/supergateway
-        --stdio "/usr/local/bin/node24 /app/node_modules/@truenas/mcp/dist/cli.js"
-        --outputTransport streamableHttp
-        --streamableHttpPath /mcp
-        --port 8000
-        --healthEndpoint /healthz
-        --stateful
-        --sessionTimeout 600000
-        --logFormat json
-    # TRUENAS_* settings and SUPERGATEWAY_API_KEY; the container refuses to
-    # start if that key is missing, short or a placeholder.
+    command: ["/app/bin/truenas-gateway"]
     env_file: __ARGUS_SECRETS_DIR__/truenas.env
-    environment:
-      TRUENAS_MCP_CONFIG: /tmp/truenas-mcp/config.json
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
     networks: [openwebui]
 
 networks:
   openwebui:
     external: true
-    # The shared network from the README (e.g. argus-owui), not Open WebUI's
-    # own ix-internal-* network, which that app removes on stop/update.
+    # The shared network from the README, e.g. argus-owui.
     name: __OPENWEBUI_NETWORK_NAME__

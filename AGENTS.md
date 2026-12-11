@@ -43,7 +43,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - Both containers refuse weak tokens at startup: pangolin-audit checks `AUDIT_TOKEN`, `dist/truenas-config.js` checks `SUPERGATEWAY_API_KEY` (unset would mean an unauthenticated gateway).
 - TrueNAS's default cert is self-signed: without `TRUENAS_TLS_FINGERPRINT` connections are refused. `allowSelfSigned` is deliberately not exposed. The pin breaks whenever the NAS cert is renewed (the user's expires 2027-02-12): update the fingerprint then. CI runs with a pin, so the Node-26 pinning bug can't come back unnoticed.
 - Express 5 passes `app.listen` errors to the callback; `src/index.ts` must keep exiting on them.
-- Healthchecks use `node -e fetch(...)` (no curl in the image).
+- Launch logic lives in the image, not in compose: `bin/truenas-gateway` (config generation + supergateway flags) and one `HEALTHCHECK` (`dist/healthcheck.js`, probes `PORT` or 8001/8000) for both containers. Keep the compose files and the Custom App template free of commands, entrypoints and healthchecks so users never have to edit them when the launch changes.
 
 **Redaction, blocklist, allowlist**
 - Redaction is heuristic: over-redacting is fine, under-redacting is not. Add a test for every gap. Identifier keys (`id`, `*Id`, `name`, `alias`, domains) skip the value heuristics so the model can reuse IDs — don't widen that to keys that could hold secrets.
@@ -71,7 +71,7 @@ Pending: compare the box's `/v1/openapi.json` with the vendored spec, set `TRUEN
 - Custom App path: the YAML holds no secrets, only `env_file` paths to `pangolin.env`/`truenas.env` (one per container, root-only files). TrueNAS stores the YAML verbatim and validates it with `docker compose config`; Stop+Start recreates the containers (re-reads env files). CI validates the template and the per-container env split.
 
 **Dev machine**
-- No Docker, no `gh`. To run `ci-smoke.sh` locally, start both servers directly and put a small `docker` shim on PATH (npm-absence and `/proc` checks are only meaningful in CI).
+- No Docker, no `gh`. To run `ci-smoke.sh` locally, start `dist/index.js` and `bin/truenas-gateway` (with `/app/` mapped to the repo) directly and put a small `docker` shim on PATH (npm-absence and `/proc` checks are only meaningful in CI).
 - Clone upstream sources for verification into the session scratchpad, never the working tree; never execute them.
 - After trimming tests, mutation-check: break one safety property at a time and confirm a test fails.
 - `npm ci` warns that esbuild's install script is blocked (npm 11); harmless.

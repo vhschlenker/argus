@@ -1,0 +1,25 @@
+#!/bin/sh
+# Starts the TrueNAS side: writes truenas-mcp's config file from the
+# environment (read-only, reviewed tool list, key referenced by variable name,
+# refuses weak/missing SUPERGATEWAY_API_KEY), then replaces this shell with
+# supergateway, which bridges truenas-mcp's stdio to Streamable HTTP on :8000.
+#
+# - truenas-mcp runs on the bundled Node 24 binary: @truenas/mcp refuses
+#   certificate pinning under Node 26 (see Dockerfile).
+# - --stateful: one truenas-mcp process (one NAS login) per MCP session;
+#   Open WebUI opens one per chat turn. Orphaned sessions close after 10 min.
+# - The bearer key comes from SUPERGATEWAY_API_KEY (env, never argv).
+set -eu
+
+export TRUENAS_MCP_CONFIG="${TRUENAS_MCP_CONFIG:-/tmp/truenas-mcp/config.json}"
+node /app/dist/truenas-config.js
+
+exec /app/node_modules/.bin/supergateway \
+  --stdio "/usr/local/bin/node24 /app/node_modules/@truenas/mcp/dist/cli.js" \
+  --outputTransport streamableHttp \
+  --streamableHttpPath /mcp \
+  --port 8000 \
+  --healthEndpoint /healthz \
+  --stateful \
+  --sessionTimeout 600000 \
+  --logFormat json

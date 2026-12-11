@@ -32,12 +32,14 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=node24 /usr/local/bin/node /usr/local/bin/node24
+# Launcher for the TrueNAS side (config generation + supergateway). Must be
+# executable: the node image's entrypoint only runs executables directly.
+COPY --chmod=755 bin/truenas-gateway /app/bin/truenas-gateway
 USER node
-# Probes /healthz on PORT (default 8001, the pangolin-audit server). The
-# truenas-mcp compose service overrides this for supergateway on port 8000.
-# No curl in the image (busybox wget only), so use Node's built-in fetch.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8001)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-# Default: the pangolin-audit MCP server. The truenas-mcp compose service
-# overrides the command to run supergateway + @truenas/mcp from the same image.
+# One healthcheck for both containers: probes PORT if set, else 8001
+# (pangolin-audit) and 8000 (TrueNAS gateway). No curl in the image.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "/app/dist/healthcheck.js"]
+# Default: the pangolin-audit MCP server. The TrueNAS service runs
+# /app/bin/truenas-gateway instead.
 CMD ["node", "dist/index.js"]
