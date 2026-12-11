@@ -59,6 +59,33 @@ function check(label, actual, expected) {
 console.log(`Repository ${repo} (${token ? "authenticated" : "anonymous: public settings only"})`);
 
 const { body: r } = await api("");
+// REST hides merge settings unless the token has contents:write (GitHub API
+// docs). GraphQL exposes the same fields; try it with the read-only token.
+if (token && r.allow_squash_merge === undefined) {
+  const [owner, name] = repo.split("/");
+  const res = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+        mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed squashMergeCommitTitle
+        squashMergeCommitMessage autoMergeAllowed deleteBranchOnMerge } }`,
+      variables: { owner, name },
+    }),
+  });
+  const g = (await res.json())?.data?.repository;
+  if (g) {
+    Object.assign(r, {
+      allow_merge_commit: g.mergeCommitAllowed,
+      allow_squash_merge: g.squashMergeAllowed,
+      allow_rebase_merge: g.rebaseMergeAllowed,
+      squash_merge_commit_title: g.squashMergeCommitTitle,
+      squash_merge_commit_message: g.squashMergeCommitMessage,
+      allow_auto_merge: g.autoMergeAllowed,
+      delete_branch_on_merge: g.deleteBranchOnMerge,
+    });
+  }
+}
 console.log("General");
 check("wiki", r.has_wiki, false);
 check("discussions", r.has_discussions, false);
