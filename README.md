@@ -120,6 +120,8 @@ In Open WebUI: Admin → Settings → Integrations → External Tool Servers →
 | TrueNAS | `http://truenas-mcp:8000/mcp` | `TRUENAS_AUDIT_TOKEN` (Path 1) / `SUPERGATEWAY_API_KEY` in `truenas.env` (Path 2) |
 | Pangolin docs | `https://docs.pangolin.net/mcp` | none |
 
+Registering isn't enough: enable the two tool servers per chat (Integrations menu in the message input → Tools) or as defaults for the model (Workspace → Models → edit → Tools). Connections without access grants are admin-only in Open WebUI; add grants for other users.
+
 Then do a **redaction spot-check** in the first audit, ideally with a Pangolin that has custom request headers, header auth and an alert webhook configured. These endpoints rely on redaction alone, so check them first: IdP configs, invitations, request logs, alert rules, AI providers, and TrueNAS `app_config`. Look for leaked secrets and for over-redaction (e.g. hostnames shown as `***REDACTED***`).
 
 ## Example audit prompt
