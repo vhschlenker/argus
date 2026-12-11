@@ -59,13 +59,28 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_list_resources",
-    "List the resources (proxied services) of an organization, including auth state, protocol and health status. Read-only.",
+    "List the PUBLIC resources (services exposed through the Pangolin proxy) of the organization, including auth state, protocol and health status. Private (VPN) resources: pangolin_list_private_resources. Read-only.",
     {
       ...paging,
       enabled: z.boolean().optional().describe("Filter by enabled state"),
       siteId: z.number().int().optional().describe("Filter by site ID"),
     },
     async (q) => json(`${org}/resources`, q),
+  );
+
+  server.tool(
+    "pangolin_list_private_resources",
+    "List the private resources (site resources reached through the Pangolin client/VPN, not the public proxy) of the organization: mode, destination, alias, ports, site and status. pangolin_list_resources only returns PUBLIC resources. Per-resource access: pangolin_read /private-resource/{siteResourceId}, …/roles, …/users, …/clients. Read-only.",
+    {
+      ...paging,
+      mode: z.enum(["host", "cidr", "http", "ssh", "inference", "gateway"]).optional().describe("Filter by mode"),
+      siteId: z.number().int().optional().describe("Filter by site ID"),
+      status: z.enum(["pending", "approved"]).optional().describe("Filter by approval status"),
+      enabled: z.boolean().optional().describe("Filter by enabled state"),
+      sort_by: z.enum(["name"]).optional().describe("Field to sort by"),
+      order,
+    },
+    async (q) => json(`${org}/private-resources`, q),
   );
 
   server.tool(
@@ -208,7 +223,7 @@ export function registerTools(server: McpServer, config: ArgusConfig): void {
 
   server.tool(
     "pangolin_read",
-    "Perform a read-only GET against any documented Pangolin Integration API endpoint. Use this for endpoints without a dedicated tool; only GET paths from the Pangolin API spec are allowed, and known secret-returning endpoints are blocked.",
+    "Perform a read-only GET against any documented Pangolin Integration API endpoint without a dedicated tool. Useful paths: public resources /resource/{resourceId} (+ /targets, /roles, /users, /policies); private resources /private-resource/{siteResourceId} (+ /roles, /users, /clients); /site/{siteId}; /resource-policy/{resourcePolicyId}; /org/{orgId}/invitations. Public and private resources have separate ID spaces. Only documented GET paths are allowed; secret-returning endpoints are blocked; a 403 means the API key lacks that permission.",
     {
       path: z
         .string()

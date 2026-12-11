@@ -27,7 +27,7 @@ Optional: put a Traefik IP allowlist in front of the Pangolin API subdomain.
 
 ## Tools (pangolin-audit)
 
-Dedicated tools for sites, resources, rules, roles, users, domains, access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
+Dedicated tools for sites, public and private resources, rules, roles, users, domains, access/action/SSH logs (incl. SSH session commands), clients, user devices, resource policies and resource whitelists, plus `pangolin_read` for any other allowlisted GET endpoint. All of them target the organization in `PANGOLIN_ORG_ID` (organization keys can only see their own org and can't list organizations). Paths come from `specs/pangolin-openapi.json` (relative to `/v1`, which argus adds).
 
 Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, site provisioning keys, API keys, access tokens, virtual API keys and single blueprints. Extend with `PANGOLIN_BLOCKLIST_EXTRA` (comma-separated, lowercase regexes).
 
@@ -43,7 +43,7 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
    | Domain | List Organization Domains | | Get Domain, Get DNS Records |
    | Redirect | | | List Redirects |
    | Site | List Sites | | Get Site |
-   | Resource | List Resources, Get Resource Email Whitelist | Get Resource, List Resource Users, List Allowed Resource Roles, List Site Resources, Get Site Resource | List Resource mTLS Certificates |
+   | Resource | List Resources, List Site Resources, Get Resource Email Whitelist | Get Resource, List Resource Users, List Allowed Resource Roles, Get Site Resource | List Resource mTLS Certificates |
    | Target | | List Targets | |
    | Role | List Roles | | Get Role |
    | Resource Session | | List Resource Sessions | |

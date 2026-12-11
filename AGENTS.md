@@ -49,6 +49,7 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 - After regenerating the allowlist, read each new endpoint's spec description, not just its path (that's how `/virtual-api-key/{id}`, which returns a decrypted secret, was found).
 
 **Tools**
+- Public resources (`/resource/{id}`) and private resources (`/private-resource/{siteResourceId}`, "site resources") are separate endpoints with separate ID spaces; `pangolin_list_resources` returns public ones only. Tool descriptions must point the model to the right family, or it guesses IDs on the wrong endpoint.
 - Adding a Pangolin tool: one `server.tool` call in `src/tools.ts` plus one `TOOL_PATHS` entry in `test/tools.test.ts` (drives tool-set, path and spec-parameter checks). Param names mirror the spec.
 - TrueNAS tools: `TRUENAS_TOOLS` (offered) vs `EXCLUDED_TOOLS` (with reasons: raw-text secret risk, or not audit-relevant). After an `@truenas/mcp` upgrade the test fails until every new tool is placed in one list — judge from the tool's description. Tool definitions cost model context (~45k tokens for the current list).
 
@@ -61,7 +62,7 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 - "Cancelled" runs on main after quick successive pushes are concurrency queueing; check the newest run.
 
 **Deployment**
-- Pangolin API key: grant only the 11 read operations the tools need (List Users/Sites/Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
+- Pangolin API key: grant only the 12 read operations the tools need (List Users/Sites/Resources/Site Resources/Resource Rules/Resource Policies/Roles/Organization Domains/Clients, Get Resource Email Whitelist, View Logs, Export Logs — read-only despite the name). Never grant the operations behind blocked endpoints. Org keys can't call `/orgs` (root keys only), so tools use `PANGOLIN_ORG_ID`; IdP endpoints need an Enterprise license or a root key.
 - The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
 - Re-compare the box's `/v1/openapi.json` with the vendored spec after every Pangolin upgrade.
 - Network: argus and Open WebUI share a dedicated external network (`argus-owui`, created via `docker network create`, joined from the Open WebUI app's Network → Networks field). Never attach to an app's `ix-internal-<app>-*-net`: it's app-owned (created/removed on start/stop), despite the name not a Docker `internal` network.

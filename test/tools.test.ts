@@ -36,6 +36,7 @@ registerTools(
 const TOOL_PATHS: Record<string, string> = {
   pangolin_list_sites: "/org/{orgId}/sites",
   pangolin_list_resources: "/org/{orgId}/resources",
+  pangolin_list_private_resources: "/org/{orgId}/private-resources",
   pangolin_list_rules: "/resource/{resourceId}/rules",
   pangolin_list_roles: "/org/{orgId}/roles",
   pangolin_list_users: "/org/{orgId}/users",
