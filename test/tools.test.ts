@@ -4,7 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ArgusConfig } from "../src/config.js";
 import { PangolinClientError } from "../src/pangolin.js";
 import { REDACTED } from "../src/redaction.js";
-import { errorResult, registerTools } from "../src/tools.js";
+import { errorResult, registerTools, serverInstructions } from "../src/tools.js";
+import { DEFAULT_USERNAME } from "../src/truenas-config.js";
 import spec from "../specs/pangolin-openapi.json" with { type: "json" };
 
 type Handler = (args: Record<string, unknown>) => Promise<{
@@ -146,6 +147,18 @@ describe("tools", () => {
   it("gives the model no orgId parameter and names the configured org for pangolin_read", () => {
     for (const [name, schema] of schemas) expect(Object.keys(schema), name).not.toContain("orgId");
     expect(schemas.get("pangolin_read")!.path!.description).toContain("/org/home/");
+  });
+});
+
+describe("serverInstructions", () => {
+  // Open WebUI appends these to the system prompt; the tool names must exist
+  // or the model is pointed at tools it can't call.
+  const text = serverInstructions(config);
+  it("names the org, argus's TrueNAS account and only real pangolin-audit tools", () => {
+    expect(text).toContain('"home"');
+    expect(text).toContain(`"${DEFAULT_USERNAME}"`);
+    expect(text).toContain(REDACTED);
+    for (const [name] of text.matchAll(/\bpangolin_\w+/g)) expect(handlers.has(name), name).toBe(true);
   });
 });
 

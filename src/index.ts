@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { loadConfig } from "./config.js";
-import { registerTools } from "./tools.js";
+import { registerTools, serverInstructions } from "./tools.js";
 
 const config = loadConfig();
 
@@ -30,7 +30,7 @@ function requireAuth(
 function buildServer(): McpServer {
   const server = new McpServer(
     { name: "argus-pangolin-audit", version: "0.1.0" },
-    { capabilities: { logging: {} } },
+    { capabilities: { logging: {} }, instructions: serverInstructions(config) },
   );
   registerTools(server, config);
   return server;
