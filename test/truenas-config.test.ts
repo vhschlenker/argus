@@ -44,11 +44,11 @@ describe("buildTrueNasConfig", () => {
     );
   });
 
-  it("takes username and TLS fingerprint overrides", () => {
+  it("takes a TLS fingerprint and ignores a username override (serverInstructions names audit-ro)", () => {
     const fp = "AB:".repeat(31) + "CD";
     const system = buildTrueNasConfig({ ...base, TRUENAS_USERNAME: "auditor", TRUENAS_TLS_FINGERPRINT: fp })
       .systems[0]!;
-    expect(system.username).toBe("auditor");
+    expect(system.username).toBe("audit-ro");
     expect(system.tlsFingerprint).toBe(fp);
   });
 
@@ -61,8 +61,7 @@ describe("buildTrueNasConfig", () => {
   });
 
   it("treats empty optional variables as unset (compose ${VAR:-} yields empty)", () => {
-    const system = buildTrueNasConfig({ ...base, TRUENAS_USERNAME: "", TRUENAS_TLS_FINGERPRINT: "" }).systems[0]!;
-    expect(system.username).toBe(DEFAULT_USERNAME);
+    const system = buildTrueNasConfig({ ...base, TRUENAS_TLS_FINGERPRINT: "" }).systems[0]!;
     expect(system.tlsFingerprint).toBeUndefined();
   });
 

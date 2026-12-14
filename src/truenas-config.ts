@@ -12,7 +12,6 @@
  * Environment:
  *   TRUENAS_URL              required, https://host[:port], no path
  *   TRUENAS_API_KEY          required (read by truenas-mcp, only checked here)
- *   TRUENAS_USERNAME         user the API key belongs to (default audit-ro)
  *   TRUENAS_TLS_FINGERPRINT  optional SHA-256 pin for a self-signed cert
  *   TRUENAS_MCP_CONFIG       output path (default /tmp/truenas-mcp/config.json)
  */
@@ -23,6 +22,8 @@ import { weakTokenReason } from "./config.js";
 
 /** Name the LLM uses for the system in tool calls. */
 const SYSTEM_NAME = "truenas";
+/** User the API key belongs to. Fixed, not configurable: serverInstructions
+ * (src/tools.ts) tells the model to ignore this user's logins as argus's own. */
 export const DEFAULT_USERNAME = "audit-ro";
 const DEFAULT_CONFIG_PATH = "/tmp/truenas-mcp/config.json";
 
@@ -165,7 +166,7 @@ export function buildTrueNasConfig(env: NodeJS.ProcessEnv): TrueNasMcpConfig {
     name: SYSTEM_NAME,
     // url.host is host[:port] with IPv6 already bracketed, as truenas-mcp wants.
     host: url.host,
-    username: nonEmpty(env, "TRUENAS_USERNAME") ?? DEFAULT_USERNAME,
+    username: DEFAULT_USERNAME,
     apiKeyEnv: "TRUENAS_API_KEY",
   };
   // Accept the line `openssl x509 -fingerprint -sha256` prints as-is

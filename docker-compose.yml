@@ -35,7 +35,6 @@ services:
       TRUENAS_URL: ${TRUENAS_URL:?set TRUENAS_URL in .env}
       # API key of the audit-ro user (Read-Only Administrator).
       TRUENAS_API_KEY: ${TRUENAS_API_KEY:?set TRUENAS_API_KEY in .env}
-      TRUENAS_USERNAME: ${TRUENAS_USERNAME:-audit-ro}
       # SHA-256 fingerprint of a self-signed NAS certificate.
       TRUENAS_TLS_FINGERPRINT: ${TRUENAS_TLS_FINGERPRINT:-}
       # Bearer token Open WebUI must present (env, never argv).
