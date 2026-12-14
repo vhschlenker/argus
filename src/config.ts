@@ -61,9 +61,12 @@ export function loadConfig(): ArgusConfig {
   if (!URL.canParse(pangolinApiUrl)) {
     refuse(`PANGOLIN_API_URL is not a valid URL: ${pangolinApiUrl}`);
   }
+  const { protocol, pathname } = new URL(pangolinApiUrl);
+  if (protocol !== "https:") {
+    refuse(`PANGOLIN_API_URL must use https (the API key is sent with every request), got: ${protocol}`);
+  }
   // Request URLs are built from absolute API paths, which silently drops any
   // path prefix in the base URL — reject that misconfiguration up front.
-  const { pathname } = new URL(pangolinApiUrl);
   if (pathname !== "/") {
     refuse(
       `PANGOLIN_API_URL must not include a path (got '${pathname}'); only scheme://host[:port] is supported, the /v1 prefix is added automatically.`,

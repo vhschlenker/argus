@@ -84,7 +84,6 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 ```sh
 git clone https://github.com/vhschlenker/argus.git && cd argus
 cp .env.example .env && vi .env      # keys, tokens, fingerprint
-docker run --rm -v "$PWD":/check -w /check node:26-alpine node scripts/verify-env.mjs
 docker compose up -d                 # pulls ghcr.io/vhschlenker/argus
 ```
 

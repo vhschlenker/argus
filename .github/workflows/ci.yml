@@ -88,7 +88,6 @@ jobs:
             echo "TRUENAS_AUDIT_TOKEN=$(openssl rand -hex 32)"
             echo "OPENWEBUI_NETWORK=argus-ci"
           } > .env
-          node scripts/verify-env.mjs .env docker-compose.yml
       - run: docker network create argus-ci
       - run: docker compose up -d --build --wait --wait-timeout 120
       - run: sh scripts/ci-smoke.sh

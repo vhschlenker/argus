@@ -27,6 +27,7 @@ describe("loadConfig", () => {
     ["a required variable is missing", { PANGOLIN_API_KEY: "" }],
     ["the base URL has a path prefix", { PANGOLIN_API_URL: "https://api.example.com/pangolin" }],
     ["the base URL is invalid", { PANGOLIN_API_URL: "not a url" }],
+    ["the base URL is plain http", { PANGOLIN_API_URL: "http://api.example.com" }],
     ["PORT is not a number", { PORT: "abc" }],
     ["PORT is out of range", { PORT: "70000" }],
     ["PANGOLIN_BLOCKLIST_EXTRA has an invalid regex", { PANGOLIN_BLOCKLIST_EXTRA: "/ok,/broken(" }],

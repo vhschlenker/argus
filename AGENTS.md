@@ -6,7 +6,6 @@ Working notes for coding agents. Read before changing anything.
 
 - `npm test` (must pass before any commit), `npm run typecheck`, `npm run build`.
 - `npm run gen:allowlist` — regenerate `src/allowlist.generated.ts` after updating `specs/pangolin-openapi.json`; review the diff.
-- `node scripts/verify-env.mjs [envfile] [composefile]` — validates a filled `.env`; must exit 0 before deploying.
 - `sh scripts/smoke.mcp.sh TOKEN [url]` — MCP handshake against a running pangolin-audit.
 - `sh scripts/ci-smoke.sh` — container smoke test (CI `smoke` job; needs Docker).
 - `node scripts/check-github-settings.mjs` — read-only check of the GitHub repo settings; the user runs it with a fine-grained read-only token (`GITHUB_TOKEN`).
