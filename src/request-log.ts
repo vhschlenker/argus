@@ -7,7 +7,7 @@
  */
 
 /** Reason codes, from Pangolin's server/routers/badger/logRequestAudit.ts. */
-export const REASONS: Record<number, string> = {
+const REASONS: Record<number, string> = {
   100: "allowed by rule",
   101: "allowed, no auth required",
   102: "valid access token",
@@ -31,7 +31,7 @@ export const REASON_TABLE = Object.entries(REASONS)
   .map(([code, label]) => `${code} ${label}`)
   .join("; ");
 
-export function reasonLabel(code: unknown): string {
+function reasonLabel(code: unknown): string {
   return `${String(code)} ${REASONS[Number(code)] ?? "unknown"}`;
 }
 
@@ -42,7 +42,7 @@ function truncate(value: unknown, max = MAX_TEXT): unknown {
   return `${value.slice(0, max)}…[+${value.length - max} chars]`;
 }
 
-export type LogEntry = Record<string, unknown>;
+type LogEntry = Record<string, unknown>;
 
 function entriesOf(body: unknown): LogEntry[] {
   const log = (body as { data?: { log?: unknown } } | null)?.data?.log;
@@ -84,7 +84,7 @@ export function slimRequestLog(body: unknown): unknown {
 }
 
 export const GROUP_BY = ["ip", "location", "resource", "host", "path", "reason", "actor", "method", "day"] as const;
-export type GroupBy = (typeof GROUP_BY)[number];
+type GroupBy = (typeof GROUP_BY)[number];
 
 /** Dimensions shown as "top values" inside each group. */
 const DETAIL_DIMS = ["ip", "location", "resource", "host", "path"] as const;

@@ -1,10 +1,8 @@
 /**
  * Generates the @truenas/mcp config file from environment variables, then
- * exits. Run by the truenas-mcp compose service before supergateway starts:
+ * exits. Run by bin/truenas-gateway before it starts supergateway.
  *
- *   node dist/truenas-config.js && exec supergateway --stdio truenas-mcp ...
- *
- * @truenas/mcp 0.1.8 reads its systems ONLY from a JSON config file
+ * @truenas/mcp reads its systems ONLY from a JSON config file
  * (TRUENAS_MCP_CONFIG); it ignores TRUENAS_URL / TRUENAS_API_KEY. The file
  * written here holds no secret: the API key stays in the environment and the
  * file names the variable (apiKeyEnv).
@@ -120,7 +118,7 @@ export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = {
   vm_memory: "not audit-relevant: VM memory capacity",
 };
 
-export interface TrueNasMcpConfig {
+interface TrueNasMcpConfig {
   systems: Array<{
     name: string;
     host: string;

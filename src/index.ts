@@ -30,7 +30,7 @@ function requireAuth(
 function buildServer(): McpServer {
   const server = new McpServer(
     { name: "argus-pangolin-audit", version: "0.1.0" },
-    { capabilities: { logging: {} }, instructions: serverInstructions(config) },
+    { instructions: serverInstructions(config) },
   );
   registerTools(server, config);
   return server;
