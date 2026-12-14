@@ -1,8 +1,9 @@
 # TrueNAS 25.10: Apps -> Discover -> Custom App -> Install via YAML.
-# Replace the two __PLACEHOLDER__s, nothing else. No secrets here: each
-# service reads its settings from its own env file (deploy/*.env.example),
-# which must exist before installing. Launch logic and healthchecks are in
-# the image.
+# Replace the two __PLACEHOLDER__s, nothing else. Same layout as
+# docker-compose.yml (CI checks they match), without `build`. No secrets
+# here: each service reads its settings from its own env file
+# (deploy/*.env.example), which must exist before installing. Launch logic
+# and healthchecks are in the image.
 
 name: argus
 

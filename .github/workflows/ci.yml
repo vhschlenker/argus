@@ -60,36 +60,76 @@ jobs:
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           -color
 
-  # Build the image once, then prove it works: both services healthy, auth
-  # enforced, path guards active, no tokens in process command lines, weak
-  # tokens refused. Runs on PRs too, so Dockerfile breaks surface before merge.
+  # Build the image once, then prove the deployed layout works: the Custom
+  # App template, rendered with dummy upstreams and random tokens, comes up
+  # healthy with auth enforced, path guards active, no tokens in process
+  # command lines and weak tokens refused. docker-compose.yml must match the
+  # template. Runs on PRs too, so Dockerfile breaks surface before merge.
   smoke:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      COMPOSE_FILE: docker-compose.yml:.github/ci/compose.smoke.yml
+      # Written by the render step; the override publishes both ports on
+      # the runner's loopback.
+      ARGUS_ENV_DIR: ci-env
+      COMPOSE_FILE: ci-env/app.yml:.github/ci/compose.smoke.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Write CI .env (dummy upstreams, random tokens)
+      - run: docker build -t ghcr.io/vhschlenker/argus:latest .
+      - name: Write env files (dummy upstreams, random tokens) and render the Custom App template
         run: |
+          mkdir ci-env
           {
             echo "PANGOLIN_API_URL=https://pangolin.invalid"
             echo "PANGOLIN_API_KEY=ci-dummy"
             echo "PANGOLIN_ORG_ID=ci-org"
             echo "AUDIT_TOKEN=$(openssl rand -hex 32)"
+          } > ci-env/pangolin.env
+          {
             echo "TRUENAS_URL=https://truenas.invalid"
             echo "TRUENAS_API_KEY=ci-dummy"
             # A pin exercises truenas-mcp's certificate-check setup, which
             # fails under Node 26 (hence its Node 24 binary in the image).
             echo "TRUENAS_TLS_FINGERPRINT=$(openssl rand -hex 32)"
-            echo "TRUENAS_AUDIT_TOKEN=$(openssl rand -hex 32)"
-            echo "OPENWEBUI_NETWORK=argus-ci"
-          } > .env
-      - run: docker network create argus-ci
-      - run: docker compose up -d --build --wait --wait-timeout 120
+            echo "SUPERGATEWAY_API_KEY=$(openssl rand -hex 32)"
+          } > ci-env/truenas.env
+          sed -e "s#__ARGUS_SECRETS_DIR__#$PWD/ci-env#g" -e "s#__OPENWEBUI_NETWORK_NAME__#argus-owui#g" \
+            deploy/truenas-custom-app.yml.example > ci-env/app.yml
+      # Rendered the way TrueNAS validates the template on save.
+      - name: Check the template's env wiring and that docker-compose.yml matches it
+        run: |
+          docker compose -f ci-env/app.yml config --format json > ci-env/app.json
+          if grep -q "__" ci-env/app.json; then echo "unreplaced placeholder"; exit 1; fi
+          cp ci-env/pangolin.env ci-env/truenas.env .
+          docker compose -f docker-compose.yml config --format json > ci-env/compose.json
+          node -e '
+            const fs = require("fs");
+            const app = JSON.parse(fs.readFileSync("ci-env/app.json", "utf8"));
+            const compose = JSON.parse(fs.readFileSync("ci-env/compose.json", "utf8"));
+            const c = app.services;
+            const pa = Object.keys(c["pangolin-audit"].environment), tn = Object.keys(c["truenas-mcp"].environment);
+            const ok = pa.includes("AUDIT_TOKEN") && tn.includes("SUPERGATEWAY_API_KEY") &&
+              !pa.some((k) => k.startsWith("TRUENAS") || k === "SUPERGATEWAY_API_KEY") && !tn.some((k) => k.startsWith("PANGOLIN"));
+            if (!ok) { console.error("env_file wiring wrong", pa, tn); process.exit(1); }
+            console.log("ok: each service gets only its own settings");
+            // Same deployment apart from where the files live and the build.
+            const shape = (cfg) => JSON.stringify({
+              networks: cfg.networks,
+              services: Object.fromEntries(Object.entries(cfg.services).map(([name, svc]) => {
+                const { build, env_file, ...rest } = svc;
+                return [name, rest];
+              })),
+            }, null, 2);
+            if (shape(app) !== shape(compose)) {
+              console.error("docker-compose.yml and the Custom App template differ:\n" + shape(compose) + "\n---\n" + shape(app));
+              process.exit(1);
+            }
+            console.log("ok: docker-compose.yml matches the Custom App template");'
+      - run: docker network create argus-owui
+      - run: docker compose up -d --wait --wait-timeout 120
       - run: sh scripts/ci-smoke.sh
       # Fixable CRITICAL/HIGH CVEs in the base image or node_modules fail the
       # build. Unfixed ones are reported nowhere: nothing to act on yet.
@@ -102,24 +142,6 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
-      # The TrueNAS Custom App template must stay valid and keep its secrets in
-      # the env files: render it the way TrueNAS validates it.
-      - name: Validate Custom App template
-        run: |
-          d="$(mktemp -d)"
-          cp deploy/pangolin.env.example "$d/pangolin.env"
-          cp deploy/truenas.env.example "$d/truenas.env"
-          sed -e "s#__ARGUS_SECRETS_DIR__#$d#g" -e "s#__OPENWEBUI_NETWORK_NAME__#argus-ci#g" \
-            deploy/truenas-custom-app.yml.example > "$d/app.yml"
-          docker compose -f "$d/app.yml" config > "$d/rendered.yml"
-          if grep -q "__" "$d/rendered.yml"; then echo "unreplaced placeholder"; exit 1; fi
-          docker compose -f "$d/app.yml" config --format json | node -e '
-            const c = JSON.parse(require("fs").readFileSync(0, "utf8")).services;
-            const pa = Object.keys(c["pangolin-audit"].environment), tn = Object.keys(c["truenas-mcp"].environment);
-            const ok = pa.includes("AUDIT_TOKEN") && tn.includes("SUPERGATEWAY_API_KEY") &&
-              !pa.some((k) => k.startsWith("TRUENAS") || k === "SUPERGATEWAY_API_KEY") && !tn.some((k) => k.startsWith("PANGOLIN"));
-            if (!ok) { console.error("env_file wiring wrong", pa, tn); process.exit(1); }
-            console.log("ok: each service gets only its own settings");'
       - name: Container logs
         if: failure()
         run: docker compose logs --no-color

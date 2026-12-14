@@ -79,19 +79,10 @@ Blocked even though documented: `pick-site-defaults`, `pick-client-defaults`, si
 
 ## Deploy
 
-**Path 1: SSH + `.env` (recommended, secrets stay in a file)**
+Each container reads its settings from its own root-only env file, so the compose YAML holds no secrets (TrueNAS's app config, version history and snapshots only contain file paths) and the Pangolin container never sees the TrueNAS key, or vice versa.
 
-```sh
-git clone https://github.com/vhschlenker/argus.git && cd argus
-cp .env.example .env && vi .env      # keys, tokens, fingerprint
-docker compose up -d                 # pulls ghcr.io/vhschlenker/argus
-```
-
-**Path 2: Apps → Discover → Custom App (managed in the Apps UI)**
-
-The YAML holds no secrets: each container reads its settings from its own file, so TrueNAS's app config, version history and snapshots only contain file paths, and the Pangolin container never sees the TrueNAS key (or vice versa).
-
-1. Pick a directory on a dataset you don't replicate off-box (or an encrypted one), e.g. `/mnt/<pool>/apps/argus`, and create the two files root-only:
+1. **Network (once):** argus and Open WebUI share a Docker network that belongs to neither app. Create it with `sudo docker network create argus-owui`, then in Apps → Open WebUI → Edit → Network → Networks add `argus-owui` for the `open-webui` container. Don't attach argus to Open WebUI's own `ix-internal-…` network: TrueNAS removes and recreates it whenever that app stops or updates, which would fail or cut argus off.
+2. **Env files:** pick a directory on a dataset you don't replicate off-box (or an encrypted one), e.g. `/mnt/<pool>/apps/argus`, and create the two files root-only. For Docker Compose, first clone the repo there (`sudo git clone https://github.com/vhschlenker/argus.git /mnt/<pool>/apps/argus`): `docker-compose.yml` expects the files next to it.
    ```sh
    D=/mnt/<pool>/apps/argus
    sudo install -d -m 700 "$D" && sudo install -m 600 /dev/null "$D/pangolin.env" && sudo install -m 600 /dev/null "$D/truenas.env"
@@ -99,27 +90,27 @@ The YAML holds no secrets: each container reads its settings from its own file, 
    sudo nano "$D/truenas.env"    # content: deploy/truenas.env.example, filled in
    ```
    Generate the two bearer tokens with `openssl rand -hex 32` (a different one in each file).
-2. Apps → Discover → Custom App → Install via YAML: paste `deploy/truenas-custom-app.yml.example` and replace `__ARGUS_SECRETS_DIR__` (your directory) and `__OPENWEBUI_NETWORK_NAME__`. TrueNAS validates it on save; a missing env file is reported there.
-3. Both containers check their settings at startup and refuse to start on anything missing or weak (including the gateway token); the reason is in the app's logs.
+3. **Start**, either way:
+   - **TrueNAS Apps UI:** Apps → Discover → Custom App → Install via YAML: paste `deploy/truenas-custom-app.yml.example` and replace `__ARGUS_SECRETS_DIR__` (your directory) and `__OPENWEBUI_NETWORK_NAME__` (`argus-owui`). TrueNAS validates it on save; a missing env file is reported there.
+   - **Docker Compose:** `cd "$D" && sudo docker compose up -d` (pulls `ghcr.io/vhschlenker/argus`). `docker-compose.yml` is the same layout as the template.
 
-To change a value later, edit the file and **Stop + Start** the app (or Redeploy): that recreates the containers, which re-reads the files. A plain restart would keep the old values.
+Both containers check their settings at startup and refuse to start on anything missing or weak (including the gateway token); the reason is in the container logs.
 
-**Network (both paths, before deploying):** argus and Open WebUI share a Docker network that belongs to neither app. Create it once with `sudo docker network create argus-owui`, then in Apps → Open WebUI → Edit → Network → Networks add `argus-owui` for the `open-webui` container. Don't attach argus to Open WebUI's own `ix-internal-…` network: TrueNAS removes and recreates it whenever that app stops or updates, which would fail or cut argus off.
+To change a value later, edit the file and recreate the containers: **Stop + Start** the app (or Redeploy) in the Apps UI, or `sudo docker compose up -d` again. A plain restart would keep the old values.
 
 ## Verify and register
 
 ```sh
-docker compose ps                                                 # both "(healthy)"
-sh scripts/smoke.mcp.sh "$(grep '^AUDIT_TOKEN=' .env | cut -d= -f2)"   # handshake + tool list
-docker compose logs truenas-mcp | tail -20                        # NAS reachable, TLS pin accepted
+sudo docker ps --filter name=argus --format '{{.Names}}: {{.Status}}'   # both "(healthy)"
+sudo docker logs "$(sudo docker ps -qf name=truenas-mcp)" 2>&1 | tail -20   # NAS reachable, TLS pin accepted
 ```
 
 In Open WebUI: Admin → Settings → Integrations → External Tool Servers → Add Connection, type **MCP (Streamable HTTP)**, auth **Bearer**:
 
 | Connection | URL | Key |
 |---|---|---|
-| Pangolin audit | `http://pangolin-audit:8001/mcp` | `AUDIT_TOKEN` |
-| TrueNAS | `http://truenas-mcp:8000/mcp` | `TRUENAS_AUDIT_TOKEN` (Path 1) / `SUPERGATEWAY_API_KEY` in `truenas.env` (Path 2) |
+| Pangolin audit | `http://pangolin-audit:8001/mcp` | `AUDIT_TOKEN` from `pangolin.env` |
+| TrueNAS | `http://truenas-mcp:8000/mcp` | `SUPERGATEWAY_API_KEY` from `truenas.env` |
 | Pangolin docs | `https://docs.pangolin.net/mcp` | none |
 
 Registering isn't enough: enable the two tool servers (and the docs server, if you added it) per chat (Integrations menu in the message input → Tools) or as defaults for the model (Workspace → Models → edit → Tools). Connections without access grants are admin-only in Open WebUI; add grants for other users.

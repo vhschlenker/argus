@@ -4,6 +4,7 @@ dist
 coverage
 .env
 .env.*
+*.env
 test
 specs
 *.log

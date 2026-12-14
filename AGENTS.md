@@ -28,7 +28,7 @@ Working notes for coding agents. Read before changing anything.
 
 ## Deployment
 
-Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, shared network `argus-owui`, Pangolin Enterprise, NAS reached at its LAN IP on port 8443 with a pinned self-signed certificate.
+Runs on TrueNAS 25.10 as a Custom App (Apps UI variant in the README): env files on a dataset, shared network `argus-owui`, Pangolin Enterprise, NAS reached at its LAN IP on port 8443 with a pinned self-signed certificate.
 
 ## Gotchas
 
@@ -57,7 +57,7 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 **CI and GitHub**
 - Pin actions to full SHAs of releases ≥14 days old; Dependabot has matching cooldowns. New actions must match the allowed patterns in repo settings or the job fails with "not allowed".
 - Workflow rules (enforced by zizmor + actionlint): `persist-credentials: false`, no `${{ }}` inside `run:` (use `env:`), no package-manager cache. Run both locally before changing workflows.
-- `smoke` job checks health, auth, path guards, stateful sessions, served TrueNAS tool set, no tokens in process args, no npm in the image; then Trivy. Publishing only after it passes.
+- `smoke` job runs the rendered Custom App template (not `docker-compose.yml`) and checks health, auth, path guards, stateful sessions, served TrueNAS tool set, no tokens in process args, no npm in the image; then Trivy. Publishing only after it passes.
 - GitHub MCP server is configured read-only (runs, job logs, alerts): use it instead of asking for pasted logs; use `hide_secret: true` for secret scanning; never read its config (holds the PAT). It cannot read repo settings.
 - A Dependabot PR opened before a fix on main fails for the old reason: read the job log, ask the user for `@dependabot rebase`.
 - "Cancelled" runs on main after quick successive pushes are concurrency queueing; check the newest run.
@@ -67,10 +67,10 @@ Runs on TrueNAS 25.10 as a Custom App (README Path 2): env files on a dataset, s
 - The user runs Pangolin Enterprise (licensed). License-gated: the log tools (access/action/SSH), resource policies, resource sessions, IdP, DNS blocking. If those return 403 while others work, suspect the license. The open-source build lacks these routes entirely.
 - Re-compare the box's `/v1/openapi.json` with the vendored spec after every Pangolin upgrade.
 - Network: argus and Open WebUI share a dedicated external network (`argus-owui`, created via `docker network create`, joined from the Open WebUI app's Network → Networks field). Never attach to an app's `ix-internal-<app>-*-net`: it's app-owned (created/removed on start/stop), despite the name not a Docker `internal` network.
-- Custom App path: the YAML holds no secrets, only `env_file` paths to `pangolin.env`/`truenas.env` (one per container, root-only files). TrueNAS stores the YAML verbatim and validates it with `docker compose config`; Stop+Start recreates the containers (re-reads env files). CI validates the template and the per-container env split.
+- One layout, two files: `deploy/truenas-custom-app.yml.example` (Apps UI, placeholder paths) and `docker-compose.yml` (same plus `build`, env files next to it). Neither holds secrets, only `env_file` paths to `pangolin.env`/`truenas.env` (one per container, root-only); `deploy/*.env.example` are the only env templates. Change both files together: CI fails if they differ beyond `build`/`env_file`, and checks the per-container env split. TrueNAS stores the YAML verbatim and validates it with `docker compose config`; Stop+Start recreates the containers (re-reads env files).
 
 **Dev machine**
-- No Docker, no `gh`. To run `ci-smoke.sh` locally, start `dist/index.js` and `bin/truenas-gateway` (with `/app/` mapped to the repo) directly and put a small `docker` shim on PATH (npm-absence and `/proc` checks are only meaningful in CI).
+- No Docker, no `gh`. To run `ci-smoke.sh` locally, start `dist/index.js` and `bin/truenas-gateway` (with `/app/` mapped to the repo) directly and put a small `docker` shim on PATH; it reads the tokens from `pangolin.env`/`truenas.env` in `ARGUS_ENV_DIR` (default `.`) (npm-absence and `/proc` checks are only meaningful in CI).
 - Clone upstream sources for verification into the session scratchpad, never the working tree; never execute them.
 - After trimming tests, mutation-check: break one safety property at a time and confirm a test fails.
 - `npm ci` warns that esbuild's install script is blocked (npm 11); harmless.
