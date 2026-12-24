@@ -15,7 +15,7 @@ RUN npm run build && npm prune --omit=dev
 # (<= 0.1.12, undici 7) refuses certificate pinning under Node 26, whose
 # built-in undici 8 wraps the global dispatcher. Same Alpine base as below.
 # Drop this stage once upstream supports Node 26 or pinning isn't needed.
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS node24
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS node24
 
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 # Runtime hardening (Trivy, CI smoke job):
